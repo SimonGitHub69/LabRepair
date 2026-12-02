@@ -49,7 +49,53 @@
         if (!isMoney()) {
             return formatItalian(Math.round(Number(value) || 0), 0);
         }
+        return formatMoney(value);
+    }
+
+    function formatMoney(value) {
         return formatItalian(value, 2) + " €";
+    }
+
+    function metricCell(value, key) {
+        if (key === "numero") {
+            return formatItalian(Math.round(Number(value) || 0), 0);
+        }
+        return formatMoney(value);
+    }
+
+    const detailKeys = ["numero", "prezzo_pubblico", "prezzo_pagato", "costo_totale"];
+
+    function detailMetricLines(key) {
+        if (key === "numero") {
+            return "Num";
+        }
+        if (key === "prezzo_pubblico") {
+            return "Prezzo<br>pubblico";
+        }
+        if (key === "prezzo_pagato") {
+            return "Prezzo<br>pagato";
+        }
+        if (key === "costo_totale") {
+            return "Costo";
+        }
+        return metricLabels[key] || key;
+    }
+
+    function detailHeaderHtml(storeLabel, key) {
+        return (
+            '<th class="text-end st-stat-th-metric">' +
+            '<span class="st-stat-th-store">' + storeLabel + "</span><br>" +
+            detailMetricLines(key) +
+            "</th>"
+        );
+    }
+
+    function roundMetric(value, key) {
+        const number = Number(value) || 0;
+        if (key === "numero") {
+            return Math.round(number);
+        }
+        return Math.round(number * 100) / 100;
     }
 
     function weekdayName(index) {
@@ -141,35 +187,60 @@
         if (!table) {
             return;
         }
-        const head = ["<tr><th>Periodo</th>"];
+        const head = ['<tr><th class="st-stat-th-periodo">Periodo</th>'];
         data.series.forEach(function (series) {
-            head.push("<th class=\"text-end\">" + series.label + "</th>");
+            detailKeys.forEach(function (key) {
+                head.push(detailHeaderHtml(series.label, key));
+            });
         });
-        head.push("<th class=\"text-end\">Totale</th></tr>");
+        detailKeys.forEach(function (key) {
+            head.push(detailHeaderHtml("Totale", key));
+        });
+        head.push("</tr>");
+
         const body = data.labels.map(function (label, position) {
             const period = data.granularita === "giorno" ? weekdayName(position) + " " + label : label;
             const cells = ["<td>" + period + "</td>"];
-            data.series.forEach(function (series) {
-                cells.push("<td class=\"text-end\">" + formatValue(seriesValues(series)[position]) + "</td>");
+            const rowTotals = {};
+            detailKeys.forEach(function (key) {
+                rowTotals[key] = 0;
             });
-            let total = rowTotal(position);
-            if (isMoney()) {
-                total = Math.round(total * 100) / 100;
-            }
-            cells.push("<td class=\"text-end fw-bold\">" + formatValue(total) + "</td>");
+            data.series.forEach(function (series) {
+                detailKeys.forEach(function (key) {
+                    const value = Number((series[key] || [])[position]) || 0;
+                    rowTotals[key] += value;
+                    cells.push("<td class=\"text-end\">" + metricCell(value, key) + "</td>");
+                });
+            });
+            detailKeys.forEach(function (key) {
+                cells.push(
+                    "<td class=\"text-end fw-bold\">" +
+                        metricCell(roundMetric(rowTotals[key], key), key) +
+                        "</td>"
+                );
+            });
             return "<tr>" + cells.join("") + "</tr>";
         });
+
         const foot = ["<th>Totale</th>"];
-        let grand = 0;
-        data.series.forEach(function (series) {
-            const value = sum(seriesValues(series));
-            grand += value;
-            foot.push("<td class=\"text-end\">" + formatValue(value) + "</td>");
+        const footTotals = {};
+        detailKeys.forEach(function (key) {
+            footTotals[key] = 0;
         });
-        if (isMoney()) {
-            grand = Math.round(grand * 100) / 100;
-        }
-        foot.push("<td class=\"text-end\">" + formatValue(grand) + "</td>");
+        data.series.forEach(function (series) {
+            detailKeys.forEach(function (key) {
+                const keySum = sum(series[key] || []);
+                footTotals[key] += keySum;
+                foot.push("<td class=\"text-end\">" + metricCell(keySum, key) + "</td>");
+            });
+        });
+        detailKeys.forEach(function (key) {
+            foot.push(
+                "<td class=\"text-end\">" +
+                    metricCell(roundMetric(footTotals[key], key), key) +
+                    "</td>"
+            );
+        });
         table.innerHTML =
             "<thead>" + head.join("") + "</thead>" +
             "<tbody>" + body.join("") + "</tbody>" +
@@ -412,10 +483,14 @@
         link.addEventListener("click", function () {
             const params = new URLSearchParams();
             const granularita = document.querySelector('input[name="g"]');
+            const statoNode = document.getElementById("statStato");
             params.set("formato", link.getAttribute("data-stat-export"));
             params.set("g", granularita ? granularita.value : "mese");
             params.set("dal", document.getElementById("statDal").value);
             params.set("al", document.getElementById("statAl").value);
+            if (statoNode && statoNode.value) {
+                params.set("stato", statoNode.value);
+            }
             link.search = params.toString();
         });
     });

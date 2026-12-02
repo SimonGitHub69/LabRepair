@@ -4,6 +4,13 @@
     --busta-print-scale: 0.763; /* 0.82 - 7% */
     --busta-gap-superiore: 0mm; /* sposta solo parte A */
     --busta-gap-inferiore: 0mm; /* sposta solo parte B */
+    /*
+     * Altezza fissa zona superiore (prefincata).
+     * La descrizione usa lo spazio verticale residuo (JS); barcode e parte B
+     * restano fermi (nessuno spostamento orizzontale).
+     */
+    --busta-slip-a-height: 84mm;
+    --busta-slip-gap: 33.8mm; /* spazio tra A e B (ex margin-top) */
 }
 
 @font-face {
@@ -63,35 +70,40 @@ body {
 }
 
 .sheet {
+    --busta-sheet-pad-left: 67.8mm;
     background: #fff;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
     margin: 0 auto;
     min-height: 297mm;
     /* margine sinistro: +37mm rispetto a 30.8mm (14mm + 23mm) */
-    padding: 5.3mm 0 0 67.8mm;
+    padding: 5.3mm 0 0 var(--busta-sheet-pad-left);
+    position: relative;
     width: 210mm;
     zoom: var(--busta-print-scale);
 }
 
-.busta-slip + .busta-slip {
-    margin-top: 33.8mm;
-}
-
 /*
- * Gap stampante: indipendenti (position:relative non sposta il fratello).
- * Preferito a transform: più affidabile in anteprima/stampa browser.
+ * Parte A: altezza bloccata (buste prefincate).
+ * Parte B: assoluta in verticale (indipendente dal testo in A),
+ * stesso rientro orizzontale della A (non left:0 sul foglio).
  */
-.busta-slip--a,
-.busta-slip--b {
-    position: relative;
-}
-
 .busta-slip--a {
+    height: var(--busta-slip-a-height, 84mm);
+    max-height: var(--busta-slip-a-height, 84mm);
+    overflow: hidden;
+    position: relative;
     top: var(--busta-gap-superiore, 0mm);
 }
 
 .busta-slip--b {
-    top: var(--busta-gap-inferiore, 0mm);
+    left: var(--busta-sheet-pad-left, 67.8mm);
+    overflow: hidden;
+    position: absolute;
+    right: 0;
+    top: calc(
+        var(--busta-slip-a-height, 84mm) + var(--busta-slip-gap, 33.8mm) +
+            var(--busta-gap-inferiore, 0mm)
+    );
 }
 
 .busta-label {
@@ -244,6 +256,21 @@ body {
     grid-template-columns: minmax(0, 1fr) 69mm;
 }
 
+/* Cliente + Ripar.: più spazio al nominativo, label Ripar. ferma a destra. */
+.busta-row-cliente.has-riparatore {
+    column-gap: 1.2mm;
+    grid-template-columns: minmax(0, 1fr) 52mm;
+}
+
+.busta-row-cliente.has-riparatore .busta-riparatore-block {
+    grid-template-columns: 20mm minmax(0, 1fr);
+}
+
+.busta-row-cliente.has-riparatore .busta-riparatore-block .busta-label {
+    flex: 0 0 20mm;
+    width: 20mm;
+}
+
 .busta-row-oggetto {
     transform: translateY(-4mm);
 }
@@ -320,6 +347,16 @@ body {
     padding-right: 14mm;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+/*
+ * Descrizione: overflow verticale nello slip.
+ * L'altezza utile la calcola busta_fit_text.js dallo spazio residuo
+ * (senza spostare barcode / parte inferiore).
+ */
+.busta-slip--a .busta-descr,
+.busta-slip--b .busta-descr {
+    overflow: hidden;
 }
 
 .busta-urgente {

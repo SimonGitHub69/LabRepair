@@ -591,6 +591,8 @@ class ParametriProgrammaView(LoginRequiredMixin, PermissionRequiredMixin, View):
             if not obj.created_by:
                 obj.created_by = request.user
             obj.save()
+            if (request.POST.get("password_elimina_riparazione") or "").strip():
+                messages.success(request, "Password di eliminazione salvata.")
             messages.success(request, "Parametri programma salvati correttamente.")
             return redirect("agenda:configurazione_programma")
         return render(request, self.template_name, self.get_context(form=form))

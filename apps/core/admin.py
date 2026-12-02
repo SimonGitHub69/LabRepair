@@ -118,3 +118,4 @@ class ConfigurazioneProgrammaAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("modalita_accettazione", "layout_stile", "comandi_voce_attivi", "is_active")
+    exclude = ("password_elimina_riparazione",)

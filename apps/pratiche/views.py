@@ -9,13 +9,13 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import CreateView, DetailView, ListView, UpdateView, View
-from datetime import datetime
+from datetime import date, datetime
 from email import policy
 from email.parser import BytesParser
 import os
 from pathlib import Path
 import subprocess
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlparse, urlunparse
 from urllib.parse import urlencode
 
 from apps.core.list_pagination import ConfigurablePaginationMixin
@@ -33,6 +33,7 @@ from apps.core.negozi import (
     normalize_negozio_code,
     resolve_negozio_filter,
 )
+from apps.core.models import ConfigurazioneProgramma
 from apps.core.programma import (
     build_mailto_href,
     format_mailto_corpo,
@@ -735,6 +736,23 @@ class PraticaListView(LoginRequiredMixin, ConfigurablePaginationMixin, SortableL
             self.request.session.get("negozio"),
         )
 
+    @staticmethod
+    def _parse_filter_date(value):
+        raw = (value or "").strip()
+        if not raw:
+            return None
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            return None
+
+    def get_intervento_period(self):
+        dal = self._parse_filter_date(self.request.GET.get("intervento_dal"))
+        al = self._parse_filter_date(self.request.GET.get("intervento_al"))
+        if dal and al and dal > al:
+            dal, al = al, dal
+        return dal, al
+
     def filter_by_negozio(self, queryset):
         return apply_negozio_queryset_filter(queryset, self.get_negozio_filter())
 
@@ -902,6 +920,12 @@ class PraticaListView(LoginRequiredMixin, ConfigurablePaginationMixin, SortableL
             except (TypeError, ValueError):
                 pass
 
+        intervento_dal, intervento_al = self.get_intervento_period()
+        if intervento_dal:
+            queryset = queryset.filter(data_apertura__gte=intervento_dal)
+        if intervento_al:
+            queryset = queryset.filter(data_apertura__lte=intervento_al)
+
         if needs_distinct:
             queryset = queryset.distinct()
         return self.apply_list_ordering(queryset)
@@ -951,6 +975,12 @@ class PraticaListView(LoginRequiredMixin, ConfigurablePaginationMixin, SortableL
         if priorita:
             active_filters.append(("Priorita", dict(Pratica.Priorita.choices).get(priorita, priorita)))
 
+        intervento_dal, intervento_al = self.get_intervento_period()
+        if intervento_dal:
+            active_filters.append(("Intervento da", intervento_dal.strftime("%d/%m/%Y")))
+        if intervento_al:
+            active_filters.append(("Intervento a", intervento_al.strftime("%d/%m/%Y")))
+
         return active_filters
 
     def get_context_data(self, **kwargs):
@@ -993,8 +1023,23 @@ class PraticaListView(LoginRequiredMixin, ConfigurablePaginationMixin, SortableL
                     "pratiche:comunicazione_mailto_register",
                     kwargs={"pratica_pk": pratica.pk},
                 )
+        intervento_dal, intervento_al = self.get_intervento_period()
+        context["intervento_dal"] = intervento_dal.isoformat() if intervento_dal else ""
+        context["intervento_al"] = intervento_al.isoformat() if intervento_al else ""
         context["active_filters"] = self.build_active_filters(context["cliente_filtro"])
-        context["filters_query"] = self.get_filters_query(extra={"negozio": negozio_filter})
+        filters_query = self.get_filters_query(extra={"negozio": negozio_filter})
+        context["filters_query"] = filters_query
+        cliente_pk = self.kwargs.get("cliente_pk")
+        if cliente_pk:
+            list_base = reverse(
+                "pratiche:pratica_list_by_cliente",
+                kwargs={"cliente_pk": cliente_pk},
+            )
+        else:
+            list_base = reverse("pratiche:pratica_list")
+        context["list_return_url"] = (
+            f"{list_base}?{filters_query}" if filters_query else list_base
+        )
         return context
 
 class PraticaDetailView(LoginRequiredMixin, DetailView):
@@ -1098,7 +1143,7 @@ class PraticaBustaPrintView(LoginRequiredMixin, DetailView):
                     "sheet_html": sheet_html,
                     "css_url": request.build_absolute_uri(
                         static("securtek/css/busta_print.css")
-                    ) + "?v=20260918-barcode-nodash",
+                    ) + "?v=busta-fit2",
                     "stampante_nome": (stampante_flag.nome if stampante_flag else ""),
                     "stampante_buste": bool(stampante_flag),
                     "agent_url": "http://127.0.0.1:17346",
@@ -1517,7 +1562,7 @@ class PraticaCreateView(LoginRequiredMixin, CreateView):
         return context
 
     def get_success_url(self):
-        return reverse("pratiche:pratica_list")
+        return get_safe_next_url(self.request) or reverse("pratiche:pratica_list")
 
 
 class PraticaUpdateView(LoginRequiredMixin, UpdateView):
@@ -1621,15 +1666,54 @@ class PraticaUpdateView(LoginRequiredMixin, UpdateView):
         return context
 
     def get_success_url(self):
-        return reverse("pratiche:pratica_list")
+        return get_safe_next_url(self.request) or reverse("pratiche:pratica_list")
+
+
+def _url_ritorno_elimina(request, codice):
+    fallback = reverse("pratiche:pratica_list")
+    referer = request.META.get("HTTP_REFERER") or ""
+    target = fallback
+    if url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+        parsed_referer = urlparse(referer)
+        path = parsed_referer.path or ""
+        if path.rstrip("/") == "/pratiche" or path.startswith("/pratiche/cliente/"):
+            target = referer
+    parts = urlparse(target)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["elimina_errore"] = codice
+    return urlunparse(parts._replace(query=urlencode(query)))
 
 
 class PraticaDeleteView(LoginRequiredMixin, View):
     def post(self, request, *args, **kwargs):
         pratica = get_object_or_404(Pratica, pk=kwargs["pk"], is_active=True)
+        ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        config = ConfigurazioneProgramma.get_solo()
+        if not config.password_elimina_impostata:
+            return self._rifiuta(
+                request,
+                ajax,
+                "mancante",
+                "Password errata.",
+            )
+        if not config.verifica_password_elimina(request.POST.get("password_elimina")):
+            return self._rifiuta(
+                request,
+                ajax,
+                "password",
+                "Password errata.",
+            )
         pratica.soft_delete(user=request.user)
         messages.success(request, "Riparazione eliminata correttamente.")
+        if ajax:
+            return JsonResponse({"ok": True})
         return redirect("pratiche:pratica_list")
+
+    def _rifiuta(self, request, ajax, codice, message):
+        if ajax:
+            return JsonResponse({"ok": False, "message": message}, status=400)
+        messages.error(request, message)
+        return redirect(_url_ritorno_elimina(request, codice))
 
 
 class PraticaFotoUploadView(LoginRequiredMixin, View):

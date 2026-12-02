@@ -47,6 +47,30 @@
                     });
                     return;
                 }
+                if (
+                    typeof window.labrepairNeedsSenzaCentroForce === "function" &&
+                    window.labrepairNeedsSenzaCentroForce()
+                ) {
+                    var promptCentro =
+                        typeof window.labrepairPromptSenzaCentroForce === "function"
+                            ? window.labrepairPromptSenzaCentroForce()
+                            : Promise.resolve(false);
+                    promptCentro.then(function (continua) {
+                        if (!continua) {
+                            reject(cancelledError());
+                            return;
+                        }
+                        window
+                            .labrepairSavePraticaForm(
+                                Object.assign({}, options, {
+                                    skipClientValidation: false,
+                                    _centroForced: true,
+                                })
+                            )
+                            .then(resolve, reject);
+                    });
+                    return;
+                }
                 if (typeof window.labrepairValidatePraticaForm === "function") {
                     var validation = window.labrepairValidatePraticaForm();
                     if (!validation.ok) {

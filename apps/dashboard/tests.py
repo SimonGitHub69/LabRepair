@@ -89,6 +89,9 @@ class ReportMenuTests(TestCase):
         self.assertContains(response, "CSV")
         self.assertContains(response, "Excel")
         self.assertContains(response, reverse("dashboard:statistica_export"))
+        self.assertContains(response, 'name="stato"')
+        self.assertContains(response, "Tutti gli stati")
+        self.assertContains(response, "Evasa")
         self.assertNotContains(response, 'href="/report/"')
 
 
@@ -98,6 +101,7 @@ class StatisticaRiparazioniTests(TestCase):
             codice="STAT-PT-1",
             negozio="PT",
             data_apertura=date(2026, 10, 1),
+            stato=Pratica.Stato.EVASA,
             prezzo_al=Decimal("100.00"),
             prezzo_pagato=Decimal("80.00"),
             costo_lavorazione=Decimal("10.00"),
@@ -110,6 +114,7 @@ class StatisticaRiparazioniTests(TestCase):
             codice="STAT-PT-2",
             negozio="PT",
             data_apertura=date(2026, 10, 1),
+            stato=Pratica.Stato.ACCETTAZIONE,
             prezzo_al=Decimal("50.50"),
             prezzo_pagato=Decimal("10.00"),
             costo_lavorazione=Decimal("20.00"),
@@ -120,6 +125,7 @@ class StatisticaRiparazioniTests(TestCase):
             codice="STAT-MO-1",
             negozio="MO",
             data_apertura=date(2026, 10, 2),
+            stato=Pratica.Stato.EVASA,
             prezzo_al=Decimal("20.00"),
             prezzo_pagato=Decimal("20.00"),
             costo_lavorazione=Decimal("4.00"),
@@ -133,6 +139,7 @@ class StatisticaRiparazioniTests(TestCase):
         payload = build_statistica("giorno", date(2026, 10, 1), date(2026, 10, 2))
         by_code = {series["codice"]: series for series in payload["series"]}
         self.assertEqual(payload["labels"], ["01/10", "02/10"])
+        self.assertEqual(payload["stato"], "")
         self.assertEqual(by_code["PT"]["numero"], [2, 0])
         self.assertEqual(by_code["PT"]["prezzo_pubblico"], [150.5, 0.0])
         self.assertEqual(by_code["PT"]["prezzo_pagato"], [90.0, 0.0])
@@ -141,6 +148,21 @@ class StatisticaRiparazioniTests(TestCase):
         self.assertEqual(by_code["MO"]["prezzo_pubblico"], [0.0, 20.0])
         self.assertEqual(by_code["MO"]["prezzo_pagato"], [0.0, 20.0])
         self.assertEqual(by_code["MO"]["costo_totale"], [0.0, 5.5])
+
+    def test_filtro_stato_evasa(self):
+        payload = build_statistica(
+            "giorno",
+            date(2026, 10, 1),
+            date(2026, 10, 2),
+            stato=Pratica.Stato.EVASA,
+        )
+        by_code = {series["codice"]: series for series in payload["series"]}
+        self.assertEqual(payload["stato"], Pratica.Stato.EVASA)
+        self.assertEqual(by_code["PT"]["numero"], [1, 0])
+        self.assertEqual(by_code["PT"]["prezzo_pubblico"], [100.0, 0.0])
+        self.assertEqual(by_code["PT"]["prezzo_pagato"], [80.0, 0.0])
+        self.assertEqual(by_code["MO"]["numero"], [0, 1])
+        self.assertEqual(by_code["MO"]["prezzo_pagato"], [0.0, 20.0])
 
     def _login(self):
         User = get_user_model()
@@ -211,6 +233,18 @@ class StatisticaRiparazioniTests(TestCase):
         self.assertEqual(xlsx_response.status_code, 200)
         self.assertIn("spreadsheetml.sheet", xlsx_response["Content-Type"])
         self.assertTrue(xlsx_response.content.startswith(b"PK"))
+
+    def test_download_csv_con_filtro_stato(self):
+        self._login()
+        query = "?g=giorno&dal=2026-10-01&al=2026-10-02&stato=evasa&formato=csv"
+        response = self.client.get(reverse("dashboard:statistica_export") + query)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'filename="statistica_giorno_2026-10-01_2026-10-02_evasa.csv"',
+            response["Content-Disposition"],
+        )
+        self.assertIn("100,00".encode(), response.content)
+        self.assertNotIn("150,50".encode(), response.content)
 
     def test_export_senza_permesso(self):
         User = get_user_model()

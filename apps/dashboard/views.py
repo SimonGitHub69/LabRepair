@@ -334,17 +334,20 @@ class StatisticaView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
     raise_exception = True
 
     def get_context_data(self, **kwargs):
-        from apps.dashboard.statistica import statistica_from_query
+        from apps.dashboard.statistica import stati_filtro_choices, statistica_from_query
 
         context = super().get_context_data(**kwargs)
-        granularita, dal, al, payload = statistica_from_query(
+        granularita, dal, al, stato, payload = statistica_from_query(
             self.request.GET.get("g"),
             self.request.GET.get("dal"),
             self.request.GET.get("al"),
+            self.request.GET.get("stato"),
         )
         context["granularita"] = granularita
         context["dal"] = dal.isoformat()
         context["al"] = al.isoformat()
+        context["stato"] = stato
+        context["stati_filtro"] = stati_filtro_choices()
         context["statistica"] = payload
         return context
 
@@ -357,16 +360,21 @@ class StatisticaExportView(LoginRequiredMixin, PermissionRequiredMixin, View):
         from apps.dashboard.statistica import statistica_from_query
         from apps.dashboard.statistica_export import export_statistica
 
-        granularita, dal, al, payload = statistica_from_query(
+        granularita, dal, al, stato, payload = statistica_from_query(
             request.GET.get("g"),
             request.GET.get("dal"),
             request.GET.get("al"),
+            request.GET.get("stato"),
         )
         content, content_type, extension = export_statistica(
             payload,
             request.GET.get("formato"),
         )
-        filename = f"statistica_{granularita}_{dal.isoformat()}_{al.isoformat()}.{extension}"
+        stato_suffix = f"_{stato}" if stato else ""
+        filename = (
+            f"statistica_{granularita}_{dal.isoformat()}_{al.isoformat()}"
+            f"{stato_suffix}.{extension}"
+        )
         response = HttpResponse(content, content_type=content_type)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response

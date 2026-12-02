@@ -1,8 +1,10 @@
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth.hashers import identify_hasher
 
 from apps.core.models import ConfigurazioneMssql, ConfigurazionePC, ConfigurazioneProgramma, Stampante
+from apps.pratiche.ddt_service import DDT_TRASPORTO_CHOICES, normalize_trasporto_a_cura
 
 
 class ConfigurazioneMssqlForm(forms.ModelForm):
@@ -134,7 +136,24 @@ class ConfigurazioneMssqlForm(forms.ModelForm):
         return obj
 
 
+def _is_password_hash(value):
+    if not value:
+        return False
+    try:
+        identify_hasher(value)
+    except ValueError:
+        return False
+    return True
+
+
 class ConfigurazioneProgrammaForm(forms.ModelForm):
+    ddt_trasporto_a_cura = forms.ChoiceField(
+        label="Trasporto a cura DDT predefinito",
+        choices=DDT_TRASPORTO_CHOICES,
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
     class Meta:
         model = ConfigurazioneProgramma
         fields = [
@@ -154,6 +173,7 @@ class ConfigurazioneProgrammaForm(forms.ModelForm):
             "ddt_aspetto_beni",
             "ddt_trasporto_a_cura",
             "ddt_vettore",
+            "password_elimina_riparazione",
             "privacy_testo_dichiarazione",
             "privacy_testo_diritti",
             "note",
@@ -206,8 +226,17 @@ class ConfigurazioneProgrammaForm(forms.ModelForm):
             ),
             "ddt_causale": forms.TextInput(attrs={"class": "form-control"}),
             "ddt_aspetto_beni": forms.TextInput(attrs={"class": "form-control"}),
-            "ddt_trasporto_a_cura": forms.TextInput(attrs={"class": "form-control"}),
             "ddt_vettore": forms.TextInput(attrs={"class": "form-control"}),
+            "password_elimina_riparazione": forms.PasswordInput(
+                render_value=True,
+                attrs={
+                    "class": "form-control",
+                    "autocomplete": "new-password",
+                    "id": "id_password_elimina_riparazione",
+                    "maxlength": "128",
+                    "data-keep-editable": "1",
+                },
+            ),
             "privacy_testo_dichiarazione": forms.Textarea(
                 attrs={
                     "class": "form-control",
@@ -233,6 +262,49 @@ class ConfigurazioneProgrammaForm(forms.ModelForm):
             ),
             "note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["password_elimina_riparazione"]
+        field.required = False
+        field.max_length = 128
+        stored = ""
+        if self.instance and self.instance.pk:
+            stored = (self.instance.password_elimina_riparazione or "").strip()
+        self.password_elimina_impostata = bool(stored)
+        self.password_elimina_hash = _is_password_hash(stored)
+        if not self.is_bound:
+            if stored and not self.password_elimina_hash:
+                self.initial["password_elimina_riparazione"] = stored
+            else:
+                self.initial["password_elimina_riparazione"] = ""
+                if stored:
+                    field.widget.attrs["placeholder"] = (
+                        "Password impostata: scrivine una nuova per sostituirla"
+                    )
+
+    def clean_password_elimina_riparazione(self):
+        return (self.cleaned_data.get("password_elimina_riparazione") or "").strip()
+
+    def save(self, commit=True):
+        raw = (self.cleaned_data.get("password_elimina_riparazione") or "").strip()
+        previous = ""
+        if self.instance and self.instance.pk:
+            previous = (
+                ConfigurazioneProgramma.objects.filter(pk=self.instance.pk)
+                .values_list("password_elimina_riparazione", flat=True)
+                .first()
+                or ""
+            )
+        obj = super().save(commit=False)
+        obj.password_elimina_riparazione = raw or previous
+        if commit:
+            obj.save()
+            self.save_m2m()
+        return obj
+
+    def clean_ddt_trasporto_a_cura(self):
+        return normalize_trasporto_a_cura(self.cleaned_data.get("ddt_trasporto_a_cura"))
 
     def clean(self):
         cleaned_data = super().clean()

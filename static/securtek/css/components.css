@@ -177,6 +177,14 @@ body.st-anagrafica-overlay-open {
     font-weight: 600;
 }
 
+.st-confirm-password {
+    margin-top: 0.9rem;
+}
+
+.st-confirm-password .form-label {
+    margin-bottom: 0.25rem;
+}
+
 .st-confirm-footer {
     align-items: center;
     background: var(--tblr-bg-surface-secondary, #f8fafc);
@@ -1958,7 +1966,7 @@ body.st-anagrafica-overlay-open {
     align-items: end;
     display: grid;
     gap: 0.65rem 0.75rem;
-    grid-template-columns: minmax(180px, 1.3fr) minmax(130px, 0.9fr) minmax(170px, 1.1fr) repeat(4, minmax(100px, 1fr)) auto;
+    grid-template-columns: minmax(180px, 1.3fr) minmax(130px, 0.9fr) minmax(170px, 1.1fr) repeat(4, minmax(100px, 1fr)) minmax(130px, 0.95fr) minmax(130px, 0.95fr) auto;
 }
 
 .st-pratica-filter-grid > * {
@@ -2110,8 +2118,9 @@ body.st-anagrafica-overlay-open {
     display: grid;
     grid-template-columns:
         7rem
-        minmax(0, 1.15fr)
-        minmax(0, 1.35fr)
+        minmax(0, 1fr)
+        minmax(7.5rem, 0.85fr)
+        minmax(0, 1.2fr)
         8.25rem
         6.25rem
         6rem
@@ -2170,6 +2179,7 @@ body.st-anagrafica-overlay-open {
 
 .st-pratica-list-numero,
 .st-pratica-list-cliente,
+.st-pratica-list-telefoni,
 .st-pratica-list-oggetto,
 .st-pratica-list-stato,
 .st-pratica-list-apertura,
@@ -2183,6 +2193,18 @@ body.st-anagrafica-overlay-open {
 .st-pratica-list-cliente,
 .st-pratica-list-oggetto,
 .st-pratica-list-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.st-pratica-list-telefoni {
+    line-height: 1.25;
+    min-width: 0;
+}
+
+.st-pratica-list-telefoni .st-oggetto-title,
+.st-pratica-list-telefoni .st-pratica-list-meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2203,6 +2225,31 @@ body.st-anagrafica-overlay-open {
     color: var(--st-text-muted);
     font-size: 0.78rem;
     margin-top: 0.12rem;
+}
+
+.st-telefono-zoom-dialog {
+    max-width: 28rem;
+}
+
+.st-telefono-zoom-body {
+    align-items: center;
+}
+
+.st-telefono-zoom-content {
+    min-width: 0;
+    width: 100%;
+}
+
+.st-telefono-zoom-number {
+    color: var(--tblr-body-color, #1f2937);
+    font-size: clamp(1.75rem, 4.5vw, 2.6rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    margin-top: 0.35rem;
+    overflow-wrap: anywhere;
+    user-select: all;
 }
 
 .st-contatto-link {
@@ -2651,6 +2698,7 @@ body.st-anagrafica-overlay-open {
         grid-template-areas:
             "numero azioni"
             "cliente cliente"
+            "telefoni telefoni"
             "oggetto oggetto"
             "stato stato"
             "apertura scadenza"
@@ -2665,6 +2713,11 @@ body.st-anagrafica-overlay-open {
 
     .st-pratica-list-cliente {
         grid-area: cliente;
+        white-space: normal;
+    }
+
+    .st-pratica-list-telefoni {
+        grid-area: telefoni;
         white-space: normal;
     }
 

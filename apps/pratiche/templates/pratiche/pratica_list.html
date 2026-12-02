@@ -177,6 +177,24 @@ Riparazioni
                     </select>
                 </div>
 
+                <div>
+                    <label class="form-label" for="interventoDal">Intervento da</label>
+                    <input type="date"
+                           class="form-control"
+                           id="interventoDal"
+                           name="intervento_dal"
+                           value="{{ intervento_dal }}">
+                </div>
+
+                <div>
+                    <label class="form-label" for="interventoAl">Intervento a</label>
+                    <input type="date"
+                           class="form-control"
+                           id="interventoAl"
+                           name="intervento_al"
+                           value="{{ intervento_al }}">
+                </div>
+
                 <div class="st-pratica-filter-actions">
                     <a href="{% url 'pratiche:pratica_list' %}" class="btn btn-outline-secondary">Pulisci</a>
                     <button type="submit" class="btn btn-secondary">
@@ -216,11 +234,8 @@ Riparazioni
         <div class="st-pratica-list-head">
             {% sort_header "codice" "Codice" "" "div" %}
             {% sort_header "cliente" "Cliente" "" "div" %}
-            {% if attenzione %}
-            <div>Contatti</div>
-            {% else %}
+            <div>Telefoni</div>
             {% sort_header "oggetto" "Oggetto" "" "div" %}
-            {% endif %}
             {% sort_header "stato" "Stato" "" "div" %}
             {% sort_header "data_apertura" "Accettazione" "" "div" %}
             {% sort_header "data_scadenza" "Consegna" "" "div" %}
@@ -231,7 +246,7 @@ Riparazioni
         {% for pratica in pratiche %}
             <article class="st-pratica-list-item{% if pratica.is_scaduta %} is-overdue{% endif %}{% if pratica.priorita == 'urgente' %} is-urgente{% elif pratica.priorita == 'alta' %} is-alta{% endif %}">
                 <div class="st-pratica-list-numero">
-                    <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                    <a href="{% url 'pratiche:pratica_update' pratica.pk %}?next={{ list_return_url|urlencode }}"
                        class="st-pratica-codice"
                        title="Modifica {{ pratica.codice }}">
                         {{ pratica.codice }}
@@ -264,64 +279,62 @@ Riparazioni
                     {% endif %}
                 </div>
 
-                <div class="st-pratica-list-oggetto">
-                    {% if attenzione %}
-                        {% if pratica.referente_cellulare or pratica.referente_telefono or pratica.referente_email %}
-                            {% if pratica.referente_cellulare %}
-                                <div class="st-oggetto-title">
-                                    <a href="tel:{{ pratica.referente_cellulare }}" class="st-contatto-link" title="Cellulare">
-                                        <i class="ti ti-device-mobile"></i>
-                                        {{ pratica.referente_cellulare }}
-                                    </a>
-                                </div>
-                            {% endif %}
-                            {% if pratica.referente_telefono %}
-                                <div class="{% if pratica.referente_cellulare %}st-pratica-list-meta{% else %}st-oggetto-title{% endif %}">
-                                    <a href="tel:{{ pratica.referente_telefono }}" class="st-contatto-link" title="Telefono">
-                                        <i class="ti ti-phone"></i>
-                                        {{ pratica.referente_telefono }}
-                                    </a>
-                                </div>
-                            {% endif %}
-                            {% if pratica.referente_email %}
-                                <div class="{% if pratica.referente_cellulare or pratica.referente_telefono %}st-pratica-list-meta{% else %}st-oggetto-title{% endif %}">
-                                    <a href="{{ pratica.mailto_href|default:'' }}"
-                                       class="st-contatto-link"
-                                       title="Email"
-                                       data-mailto-register
-                                       data-register-url="{{ pratica.mailto_register_url }}"
-                                       data-cliente="{{ pratica.cliente_label }}">
-                                        <i class="ti ti-mail"></i>
-                                        {{ pratica.referente_email }}
-                                    </a>
-                                </div>
-                            {% endif %}
-                        {% else %}
+                <div class="st-pratica-list-telefoni">
+                    {% if pratica.referente_cellulare or pratica.referente_telefono %}
+                        {% if pratica.referente_cellulare %}
                             <div class="st-oggetto-title">
-                                <span class="text-secondary">Nessun contatto</span>
+                                <a href="tel:{{ pratica.referente_cellulare }}" class="st-contatto-link" title="Cellulare">
+                                    <i class="ti ti-device-mobile"></i>
+                                    {{ pratica.referente_cellulare }}
+                                </a>
+                            </div>
+                        {% endif %}
+                        {% if pratica.referente_telefono %}
+                            <div class="{% if pratica.referente_cellulare %}st-pratica-list-meta{% else %}st-oggetto-title{% endif %}">
+                                <a href="tel:{{ pratica.referente_telefono }}" class="st-contatto-link" title="Telefono">
+                                    <i class="ti ti-phone"></i>
+                                    {{ pratica.referente_telefono }}
+                                </a>
                             </div>
                         {% endif %}
                     {% else %}
-                        <div class="st-oggetto-title">
-                            {% if pratica.tipo_oggetto_id %}
-                                {{ pratica.tipo_oggetto.denominazione }}
-                            {% elif pratica.titolo %}
-                                {{ pratica.titolo }}
-                            {% else %}
-                                <span class="text-secondary">-</span>
+                        <span class="text-secondary">-</span>
+                    {% endif %}
+                    {% if attenzione and pratica.referente_email %}
+                        <div class="st-pratica-list-meta">
+                            <a href="{{ pratica.mailto_href|default:'' }}"
+                               class="st-contatto-link"
+                               title="Email"
+                               data-mailto-register
+                               data-register-url="{{ pratica.mailto_register_url }}"
+                               data-cliente="{{ pratica.cliente_label }}">
+                                <i class="ti ti-mail"></i>
+                                {{ pratica.referente_email }}
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="st-pratica-list-oggetto">
+                    <div class="st-oggetto-title">
+                        {% if pratica.tipo_oggetto_id %}
+                            {{ pratica.tipo_oggetto.denominazione }}
+                        {% elif pratica.titolo %}
+                            {{ pratica.titolo }}
+                        {% else %}
+                            <span class="text-secondary">-</span>
+                        {% endif %}
+                    </div>
+                    {% if pratica.operatore or pratica.riparatore_display or pratica.descrizione %}
+                        <div class="st-pratica-list-meta">
+                            {% if pratica.operatore %}{{ pratica.operatore }}{% endif %}
+                            {% if pratica.operatore and pratica.riparatore_display %} · {% endif %}
+                            {% if pratica.riparatore_display %}{{ pratica.riparatore_display }}{% endif %}
+                            {% if pratica.descrizione %}
+                                {% if pratica.operatore or pratica.riparatore_display %} · {% endif %}
+                                {{ pratica.descrizione|truncatechars:60 }}
                             {% endif %}
                         </div>
-                        {% if pratica.operatore or pratica.riparatore_display or pratica.descrizione %}
-                            <div class="st-pratica-list-meta">
-                                {% if pratica.operatore %}{{ pratica.operatore }}{% endif %}
-                                {% if pratica.operatore and pratica.riparatore_display %} · {% endif %}
-                                {% if pratica.riparatore_display %}{{ pratica.riparatore_display }}{% endif %}
-                                {% if pratica.descrizione %}
-                                    {% if pratica.operatore or pratica.riparatore_display %} · {% endif %}
-                                    {{ pratica.descrizione|truncatechars:60 }}
-                                {% endif %}
-                            </div>
-                        {% endif %}
                     {% endif %}
                 </div>
 
@@ -369,7 +382,7 @@ Riparazioni
                 </div>
 
                 <div class="st-pratica-list-azioni text-end">
-                    <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                    <a href="{% url 'pratiche:pratica_update' pratica.pk %}?next={{ list_return_url|urlencode }}"
                        class="btn btn-icon btn-outline-primary"
                        title="Modifica">
                         <i class="ti ti-edit"></i>

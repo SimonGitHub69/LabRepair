@@ -25,6 +25,7 @@ from apps.pratiche.ddt_pdf import (
 from apps.pratiche.ddt_service import (
     add_ddt_riga,
     buste_aperte_queryset,
+    buste_per_ddt_create,
     buste_per_ddt_edit,
     create_ddt,
     delete_ddt,
@@ -52,7 +53,11 @@ def _buste_display_for_create(centro_id, selected_ids=None):
     selected_ids = {int(x) for x in (selected_ids or []) if str(x).isdigit()}
     by_id = {}
     if centro_id and str(centro_id).isdigit():
-        for pratica in buste_aperte_queryset(int(centro_id)):
+        for pratica in buste_per_ddt_create(int(centro_id)):
+            by_id[pratica.pk] = pratica
+    else:
+        # Anche senza centro selezionato: mostra le buste senza centro assistenza.
+        for pratica in buste_per_ddt_create(None):
             by_id[pratica.pk] = pratica
     if selected_ids:
         for pratica in (
@@ -61,7 +66,10 @@ def _buste_display_for_create(centro_id, selected_ids=None):
             .order_by("codice", "id")
         ):
             by_id[pratica.pk] = pratica
-    return list(by_id.values())
+    return sorted(
+        by_id.values(),
+        key=lambda p: ((p.codice or "").upper(), p.pk),
+    )
 
 
 class DdtListView(LoginRequiredMixin, ConfigurablePaginationMixin, SortableListMixin, ListView):
@@ -500,10 +508,14 @@ class DdtBusteJsonView(LoginRequiredMixin, View):
 
         if not centro_id.isdigit():
             numero, sezionale = get_next_ddt_numero(sezionale_param, negozio=negozio)
+            buste = [
+                serialize_busta_for_ddt(p)
+                for p in buste_per_ddt_create(None)
+            ]
             return JsonResponse(
                 {
                     "ok": True,
-                    "buste": [],
+                    "buste": buste,
                     "destinatario": {},
                     "sezionale": sezionale,
                     "prossimo_numero": f"{numero}/{sezionale}",
@@ -516,7 +528,10 @@ class DdtBusteJsonView(LoginRequiredMixin, View):
             is_active=True,
             tipo=Anagrafica.Tipo.CENTRO_ASSISTENZA,
         )
-        buste = [serialize_busta_for_ddt(p) for p in buste_aperte_queryset(centro.pk)]
+        buste = [
+            serialize_busta_for_ddt(p)
+            for p in buste_per_ddt_create(centro.pk)
+        ]
         numero, sezionale = get_next_ddt_numero(sezionale_param, negozio=negozio)
         return JsonResponse(
             {

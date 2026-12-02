@@ -70,6 +70,53 @@ Parametri programma
     <div class="card mb-3">
         <div class="card-header">
             <h3 class="card-title mb-0">
+                <i class="ti ti-lock me-1"></i>
+                Eliminazione riparazioni
+            </h3>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <label class="form-label" for="{{ form.password_elimina_riparazione.id_for_label }}">{{ form.password_elimina_riparazione.label }}</label>
+                    <div class="st-password-field">
+                        {{ form.password_elimina_riparazione }}
+                        <button type="button"
+                                class="st-password-toggle"
+                                data-password-toggle
+                                data-password-target="{{ form.password_elimina_riparazione.id_for_label }}"
+                                aria-label="Mostra password"
+                                aria-pressed="false"
+                                title="Mostra password">
+                            <i class="ti ti-eye" data-password-toggle-icon></i>
+                        </button>
+                    </div>
+                    {% if form.password_elimina_riparazione.errors %}
+                        <div class="invalid-feedback d-block">{{ form.password_elimina_riparazione.errors|join:", " }}</div>
+                    {% endif %}
+                    {% if form.password_elimina_impostata %}
+                        <div class="alert alert-success py-2 px-3 mt-2 mb-0">
+                            Password di eliminazione impostata.
+                        </div>
+                    {% endif %}
+                    <div class="form-hint mt-2">
+                        {% if form.password_elimina_impostata %}
+                            {% if form.password_elimina_hash %}
+                                È già salvata. Scrivine una nuova e salva: resterà nel campo, nascosta dall'occhio.
+                            {% else %}
+                                Resta nel campo. Lascia il valore invariato per mantenerla, oppure scrivine una nuova.
+                            {% endif %}
+                        {% else %}
+                            Obbligatoria per eliminare una riparazione. Dopo il salvataggio resta nel campo.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">
+            <h3 class="card-title mb-0">
                 <i class="ti ti-barcode me-1"></i>
                 Numerazione barcode GS
             </h3>
@@ -369,4 +416,39 @@ Parametri programma
     </div>
 </form>
 
+{% endblock %}
+
+{% block extra_js %}
+{{ block.super }}
+<script>
+(function () {
+    document.querySelectorAll("[data-password-toggle]").forEach(function (toggle) {
+        var field = toggle.closest(".st-password-field");
+        var targetId = toggle.getAttribute("data-password-target");
+        var input =
+            (field && field.querySelector("input")) ||
+            (targetId ? document.getElementById(targetId) : null);
+        var icon = toggle.querySelector("[data-password-toggle-icon]");
+        if (!input) {
+            return;
+        }
+        toggle.addEventListener("click", function (event) {
+            event.preventDefault();
+            var visible = input.type === "text";
+            input.type = visible ? "password" : "text";
+            if (input.readOnly) {
+                input.removeAttribute("readonly");
+            }
+            var label = visible ? "Mostra password" : "Nascondi password";
+            toggle.setAttribute("aria-label", label);
+            toggle.setAttribute("title", label);
+            toggle.setAttribute("aria-pressed", visible ? "false" : "true");
+            if (icon) {
+                icon.classList.toggle("ti-eye", visible);
+                icon.classList.toggle("ti-eye-off", !visible);
+            }
+        });
+    });
+})();
+</script>
 {% endblock %}

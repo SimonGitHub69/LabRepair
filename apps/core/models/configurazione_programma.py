@@ -229,6 +229,12 @@ class ConfigurazioneProgramma(BaseModel):
         blank=True,
         default="GLS",
     )
+    password_elimina_riparazione = models.CharField(
+        "Password eliminazione riparazione",
+        max_length=256,
+        blank=True,
+        help_text="Richiesta per eliminare una riparazione.",
+    )
 
     class Meta:
         verbose_name = "Configurazione programma"
@@ -259,3 +265,22 @@ class ConfigurazioneProgramma(BaseModel):
     @property
     def layout_compatto(self):
         return self.layout_stile == self.LayoutStile.COMPATTA
+
+    @property
+    def password_elimina_impostata(self):
+        return bool((self.password_elimina_riparazione or "").strip())
+
+    def verifica_password_elimina(self, raw):
+        import secrets
+
+        from django.contrib.auth.hashers import check_password, identify_hasher
+
+        stored = (self.password_elimina_riparazione or "").strip()
+        candidate = (raw or "").strip()
+        if not stored or not candidate:
+            return False
+        try:
+            identify_hasher(stored)
+        except ValueError:
+            return secrets.compare_digest(stored, candidate)
+        return check_password(candidate, stored)

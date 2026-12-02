@@ -37,10 +37,7 @@
         message: "Inserisci il peso quando è indicato il tipo di metallo.",
     };
 
-    const CENTRO_REQUIRED = {
-        id: "id_centro_assistenza",
-        message: "Seleziona il centro assistenza.",
-    };
+    let centroAssistenzaWarningAccepted = false;
 
     const PREZZO_PUBBLICO_REQUIRED = {
         id: "id_prezzo_al",
@@ -226,13 +223,99 @@
         if (isPrezioso() && hasTipoMetallo()) {
             fields.splice(4, 0, PESO_REQUIRED);
         }
-        if (isAssistenzaRiparatore()) {
-            fields.push(CENTRO_REQUIRED);
-        }
         if (isInConsegna()) {
             fields.push(PREZZO_PUBBLICO_REQUIRED);
         }
         return fields;
+    }
+
+    function hasCentroAssistenza() {
+        const field = document.getElementById("id_centro_assistenza");
+        return Boolean(field && String(field.value || "").trim());
+    }
+
+    function needsSenzaCentroForce() {
+        return isAssistenzaRiparatore() && !hasCentroAssistenza() && !centroAssistenzaWarningAccepted;
+    }
+
+    function focusCentroAssistenza() {
+        const field = document.getElementById("id_centro_assistenza");
+        const wrap = document.getElementById("centroAssistenzaField");
+        if (wrap) {
+            wrap.hidden = false;
+        }
+        if (!field) {
+            return;
+        }
+        field.focus({ preventScroll: true });
+        if (!window.labrepairSuppressFieldBlurUi) {
+            field.scrollIntoView({ behavior: "auto", block: "center" });
+        }
+    }
+
+    function updateCentroAssistenzaWarning() {
+        const field = document.getElementById("id_centro_assistenza");
+        const wrap = document.getElementById("centroAssistenzaField");
+        if (!field || !wrap) {
+            return;
+        }
+        let hint = wrap.querySelector("[data-centro-assistenza-warning]");
+        const show = isAssistenzaRiparatore() && !hasCentroAssistenza();
+        if (!show) {
+            if (hint) {
+                hint.remove();
+            }
+            field.classList.remove("is-warning");
+            return;
+        }
+        if (!hint) {
+            hint = document.createElement("div");
+            hint.className = "form-hint text-warning mt-1";
+            hint.setAttribute("data-centro-assistenza-warning", "1");
+            hint.setAttribute("role", "status");
+            wrap.appendChild(hint);
+        }
+        hint.textContent =
+            "Anomalia: riparatore Assistenza senza centro assistenza. Puoi salvare comunque.";
+    }
+
+    function promptSenzaCentroForce() {
+        if (!needsSenzaCentroForce()) {
+            return Promise.resolve(true);
+        }
+
+        const ask =
+            window.LabRepairConfirm && typeof window.LabRepairConfirm.ask === "function"
+                ? window.LabRepairConfirm.ask.bind(window.LabRepairConfirm)
+                : null;
+
+        if (typeof ask !== "function") {
+            centroAssistenzaWarningAccepted = true;
+            return Promise.resolve(true);
+        }
+
+        return ask({
+            title: "Centro assistenza mancante",
+            message:
+                "Il riparatore è <strong>Assistenza</strong> ma non è stato selezionato un " +
+                "<strong>centro assistenza</strong>." +
+                "<br><br>Puoi tornare alla scheda per selezionarlo, oppure " +
+                "<strong>salvare comunque</strong>.",
+            confirmLabel: "Salva comunque",
+            cancelLabel: "Seleziona centro",
+            confirmClass: "btn btn-warning",
+            variant: "danger",
+        }).then(function (continua) {
+            if (continua) {
+                centroAssistenzaWarningAccepted = true;
+                updateCentroAssistenzaWarning();
+                return true;
+            }
+            centroAssistenzaWarningAccepted = false;
+            focusCentroAssistenza();
+            updateCentroAssistenzaWarning();
+            return false;
+        });
     }
 
     function todayIsoDateLocal() {
@@ -682,6 +765,21 @@
                     return;
                 }
 
+                if (needsSenzaCentroForce()) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    promptSenzaCentroForce().then(function (continua) {
+                        if (continua) {
+                            if (typeof form.requestSubmit === "function") {
+                                form.requestSubmit();
+                            } else {
+                                form.submit();
+                            }
+                        }
+                    });
+                    return;
+                }
+
                 const result = window.labrepairValidatePraticaForm();
                 if (result.ok) {
                     return;
@@ -704,6 +802,24 @@
             },
             true
         );
+
+        const centroField = document.getElementById("id_centro_assistenza");
+        if (centroField) {
+            centroField.addEventListener("change", function () {
+                if (hasCentroAssistenza()) {
+                    centroAssistenzaWarningAccepted = false;
+                }
+                updateCentroAssistenzaWarning();
+            });
+        }
+        const riparatoreField = document.getElementById("id_riparatore");
+        if (riparatoreField) {
+            riparatoreField.addEventListener("change", function () {
+                centroAssistenzaWarningAccepted = false;
+                updateCentroAssistenzaWarning();
+            });
+        }
+        updateCentroAssistenzaWarning();
 
         ["id_referente_telefono", "id_referente_cellulare"].forEach(function (id) {
             const field = document.getElementById(id);
@@ -757,6 +873,9 @@
 
     window.labrepairNeedsSenzaTelefonoForce = needsSenzaTelefonoForce;
     window.labrepairPromptSenzaTelefonoForce = promptSenzaTelefonoForce;
+    window.labrepairNeedsSenzaCentroForce = needsSenzaCentroForce;
+    window.labrepairPromptSenzaCentroForce = promptSenzaCentroForce;
+    window.labrepairUpdateCentroAssistenzaWarning = updateCentroAssistenzaWarning;
 
     document.addEventListener("DOMContentLoaded", initPraticaRequiredOrder);
 })();

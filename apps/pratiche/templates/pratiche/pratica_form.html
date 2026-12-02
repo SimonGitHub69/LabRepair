@@ -445,14 +445,15 @@
 <script src="{% static 'securtek/js/cliente_search.js' %}?v={{ app_version }}-cliente-lock13"></script>
 <script src="{% static 'securtek/js/cliente_contatti.js' %}?v={{ app_version }}-contatti1"></script>
 <script src="{% static 'securtek/js/anagrafica_overlay.js' %}?v=20260915-overlay3"></script>
-<script src="{% static 'securtek/js/pratica_required.js' %}?v={{ app_version }}-req8"></script>
+<script src="{% static 'securtek/js/pratica_required.js' %}?v={{ app_version }}-req9"></script>
 <script src="{% static 'securtek/js/pratica_save.js' %}?v={{ app_version }}-save9"></script>
 <script src="{% static 'securtek/js/pratica_importi.js' %}?v=20260907-select"></script>
 <script src="{% static 'securtek/js/confirm_dialog.js' %}?v={{ app_version }}-confirm1"></script>
 <script src="{% static 'securtek/js/pratica_foto.js' %}?v={{ app_version }}-foto-confirm1"></script>
 <script src="{% static 'securtek/js/webcam_capture.js' %}"></script>
-<script src="{% static 'securtek/js/pratica_save_before_print.js' %}?v={{ app_version }}-sbp4"></script>
-<script src="{% static 'securtek/js/busta_print.js' %}?v={{ app_version }}-busta6"></script>
+<script src="{% static 'securtek/js/pratica_save_before_print.js' %}?v={{ app_version }}-sbp5"></script>
+<script src="{% static 'securtek/js/busta_fit_text.js' %}?v={{ app_version }}-busta-vert4"></script>
+<script src="{% static 'securtek/js/busta_print.js' %}?v={{ app_version }}-busta-vert4"></script>
 <script src="{% static 'securtek/js/privacy_print.js' %}?v={{ app_version }}-priv2"></script>
 <script src="{% static 'securtek/js/pratica_documento.js' %}?v={{ app_version }}-doc2"></script>
 <script src="{% static 'securtek/js/pratica_unsaved.js' %}?v=20260915-annulla1"></script>
@@ -481,10 +482,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 && riparatoreField.value === String(assistenzaRiparatoreId);
 
             centroFieldWrap.hidden = !isAssistenza;
-            centroField.required = isAssistenza;
+            centroField.required = false;
+            centroField.removeAttribute("required");
 
             if (!isAssistenza) {
                 centroField.value = "";
+            }
+            if (typeof window.labrepairUpdateCentroAssistenzaWarning === "function") {
+                window.labrepairUpdateCentroAssistenzaWarning();
             }
         }
 
@@ -569,6 +574,22 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    function syncPreziosoFromMetallo() {
+        const metalloField = document.getElementById("id_tipo_metallo");
+        if (!metalloField || !tipologiaField) {
+            return false;
+        }
+        const metallo = String(metalloField.value || "").trim().toLowerCase();
+        const isPreciousMetal =
+            metallo === "oro" || metallo === "argento" || metallo === "platino";
+        if (!isPreciousMetal || tipologiaField.value === "prezioso") {
+            return false;
+        }
+        tipologiaField.value = "prezioso";
+        tipologiaField.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+    }
+
     if (tipologiaField) {
         tipologiaField.addEventListener("change", function () {
             updateNuovoClienteLink();
@@ -578,8 +599,12 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     const tipoMetalloField = document.getElementById("id_tipo_metallo");
     if (tipoMetalloField) {
-        tipoMetalloField.addEventListener("change", togglePesoObbligatorio);
+        tipoMetalloField.addEventListener("change", function () {
+            syncPreziosoFromMetallo();
+            togglePesoObbligatorio();
+        });
     }
+    syncPreziosoFromMetallo();
     updateNuovoClienteLink();
     toggleClienteAnagraficaCompleta();
     togglePesoObbligatorio();

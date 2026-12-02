@@ -14,7 +14,19 @@ from apps.pratiche.models import Pratica
 
 GRANULARITA = ("giorno", "mese", "anno")
 METRICHE = ("numero", "prezzo_pubblico", "prezzo_pagato", "costo_totale")
+STATI_FILTRO = tuple(Pratica.STATI_SELEZIONABILI)
 _ZERO_MONEY = Value(Decimal("0.00"), output_field=DecimalField(max_digits=10, decimal_places=2))
+
+
+def resolve_stato(stato_raw=""):
+    stato = (stato_raw or "").strip().lower()
+    if stato in {value for value in STATI_FILTRO}:
+        return stato
+    return ""
+
+
+def stati_filtro_choices():
+    return [(value, Pratica.Stato(value).label) for value in STATI_FILTRO]
 
 _MAX_BUCKETS = {
     "giorno": 120,
@@ -124,18 +136,22 @@ def _bucket_key(granularita, value):
     return value
 
 
-def build_statistica(granularita, dal, al):
+def build_statistica(granularita, dal, al, stato=""):
     trunc = {
         "giorno": TruncDay,
         "mese": TruncMonth,
         "anno": TruncYear,
     }[granularita]
+    stato = resolve_stato(stato)
+    filters = {
+        "is_active": True,
+        "data_apertura__gte": dal,
+        "data_apertura__lte": al,
+    }
+    if stato:
+        filters["stato"] = stato
     rows = (
-        Pratica.objects.filter(
-            is_active=True,
-            data_apertura__gte=dal,
-            data_apertura__lte=al,
-        )
+        Pratica.objects.filter(**filters)
         .annotate(bucket=trunc("data_apertura"))
         .values("bucket", "negozio")
         .annotate(
@@ -198,6 +214,7 @@ def build_statistica(granularita, dal, al):
         "granularita": granularita,
         "dal": dal.isoformat(),
         "al": al.isoformat(),
+        "stato": stato,
         "labels": [
             format_bucket_label(
                 granularita,
@@ -210,9 +227,10 @@ def build_statistica(granularita, dal, al):
     }
 
 
-def statistica_from_query(granularita_raw, dal_raw="", al_raw=""):
+def statistica_from_query(granularita_raw, dal_raw="", al_raw="", stato_raw=""):
     granularita = (granularita_raw or "mese").strip().lower()
     if granularita not in GRANULARITA:
         granularita = "mese"
+    stato = resolve_stato(stato_raw)
     dal, al = resolve_period(granularita, dal_raw, al_raw)
-    return granularita, dal, al, build_statistica(granularita, dal, al)
+    return granularita, dal, al, stato, build_statistica(granularita, dal, al, stato)

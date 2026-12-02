@@ -96,9 +96,13 @@
             </div>
             <div class="lr-recent-list">
                 {% for pratica in ultime_riparazioni %}
-                    <a href="{% url 'pratiche:pratica_detail' pratica.pk %}"
-                       class="lr-recent-item{% if pratica.is_scaduta %} is-overdue{% endif %}">
-                        <div class="lr-recent-code">{{ pratica.codice }}</div>
+                    <article class="lr-recent-item{% if pratica.is_scaduta %} is-overdue{% endif %}">
+                        <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                           class="lr-recent-stretch"
+                           aria-label="Apri {{ pratica.codice }}"></a>
+                        <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                           class="lr-recent-code"
+                           title="Apri {{ pratica.codice }}">{{ pratica.codice }}</a>
                         <div class="lr-recent-main">
                             <div class="lr-recent-client">{{ pratica.cliente_label }}</div>
                             <div class="lr-recent-meta">
@@ -113,6 +117,23 @@
                                     </span>
                                 {% endif %}
                             </div>
+                        </div>
+                        <div class="lr-recent-phones">
+                            {% if pratica.referente_cellulare %}
+                                <a href="tel:{{ pratica.referente_cellulare }}" class="st-contatto-link" title="Cellulare">
+                                    <i class="ti ti-device-mobile"></i>
+                                    {{ pratica.referente_cellulare }}
+                                </a>
+                            {% endif %}
+                            {% if pratica.referente_telefono %}
+                                <a href="tel:{{ pratica.referente_telefono }}" class="st-contatto-link" title="Telefono">
+                                    <i class="ti ti-phone"></i>
+                                    {{ pratica.referente_telefono }}
+                                </a>
+                            {% endif %}
+                            {% if not pratica.referente_cellulare and not pratica.referente_telefono %}
+                                <span class="text-secondary">—</span>
+                            {% endif %}
                         </div>
                         <div class="lr-recent-status">
                             <span class="badge st-stato-badge st-stato-{{ pratica.stato }}">
@@ -133,7 +154,7 @@
                         <div class="lr-recent-arrow" aria-hidden="true">
                             <i class="ti ti-chevron-right"></i>
                         </div>
-                    </a>
+                    </article>
                 {% empty %}
                     <div class="lr-empty">Nessuna riparazione presente</div>
                 {% endfor %}
@@ -175,11 +196,32 @@
                 </div>
                 <div class="list-group list-group-flush">
                     {% for pratica in riparazioni_in_scadenza %}
-                        <a href="{% url 'pratiche:pratica_detail' pratica.pk %}" class="list-group-item list-group-item-action">
+                        <div class="list-group-item lr-scadenza-item">
+                            <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                               class="lr-scadenza-stretch"
+                               aria-label="Apri {{ pratica.codice }}"></a>
                             <div class="d-flex justify-content-between gap-3">
-                                <div>
-                                    <div class="fw-bold">{{ pratica.codice }}</div>
+                                <div class="min-w-0">
+                                    <a href="{% url 'pratiche:pratica_update' pratica.pk %}"
+                                       class="fw-bold lr-scadenza-code"
+                                       title="Apri {{ pratica.codice }}">{{ pratica.codice }}</a>
                                     <div class="lr-muted-line">{{ pratica.cliente_label }}</div>
+                                    {% if pratica.referente_cellulare or pratica.referente_telefono %}
+                                        <div class="lr-scadenza-phones">
+                                            {% if pratica.referente_cellulare %}
+                                                <a href="tel:{{ pratica.referente_cellulare }}" class="st-contatto-link" title="Cellulare">
+                                                    <i class="ti ti-device-mobile"></i>
+                                                    {{ pratica.referente_cellulare }}
+                                                </a>
+                                            {% endif %}
+                                            {% if pratica.referente_telefono %}
+                                                <a href="tel:{{ pratica.referente_telefono }}" class="st-contatto-link" title="Telefono">
+                                                    <i class="ti ti-phone"></i>
+                                                    {{ pratica.referente_telefono }}
+                                                </a>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
                                 </div>
                                 <div class="text-end">
                                     <div class="{% if pratica.is_scaduta %}text-danger fw-bold{% endif %}">
@@ -188,7 +230,7 @@
                                     <div class="lr-muted-line">{{ pratica.get_stato_display }}</div>
                                 </div>
                             </div>
-                        </a>
+                        </div>
                     {% empty %}
                         <div class="lr-empty">Nessuna consegna pianificata</div>
                     {% endfor %}

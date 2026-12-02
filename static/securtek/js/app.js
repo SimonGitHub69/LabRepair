@@ -990,10 +990,43 @@ function initComunicazioneDeleteConfirm() {
     });
 }
 
+function playEliminaRiparazioneErrorSound() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+            return;
+        }
+        const ctx = playEliminaRiparazioneErrorSound._ctx || new AudioCtx();
+        playEliminaRiparazioneErrorSound._ctx = ctx;
+        if (ctx.state === "suspended") {
+            ctx.resume();
+        }
+        const now = ctx.currentTime;
+        [220, 165].forEach(function (freq, index) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "square";
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, now);
+            const start = now + index * 0.12;
+            gain.gain.exponentialRampToValueAtTime(0.08, start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.12);
+        });
+    } catch (error) {
+        // Browser senza audio o blocco autoplay: il messaggio resta visibile.
+    }
+}
+
 function initPraticaDeleteConfirm() {
     const modalElement = document.getElementById("deletePraticaModal");
     const form = document.getElementById("deletePraticaForm");
     const nameElement = document.getElementById("deletePraticaName");
+    const passwordInput = document.getElementById("deletePraticaPassword");
+    const passwordError = document.getElementById("deletePraticaPasswordError");
     const cancelButton = modalElement
         ? modalElement.querySelector(".js-delete-pratica-cancel")
         : null;
@@ -1002,23 +1035,154 @@ function initPraticaDeleteConfirm() {
         return;
     }
 
+    function clearPasswordError() {
+        if (!passwordError) {
+            return;
+        }
+        passwordError.hidden = true;
+        passwordError.textContent = "";
+        if (passwordInput) {
+            passwordInput.classList.remove("is-invalid");
+            passwordInput.removeAttribute("aria-invalid");
+        }
+    }
+
+    function showPasswordError(message) {
+        if (!passwordError) {
+            playEliminaRiparazioneErrorSound();
+            window.alert(message || "Password errata.");
+            return;
+        }
+        passwordError.textContent = message || "Password errata.";
+        passwordError.hidden = false;
+        playEliminaRiparazioneErrorSound();
+        if (passwordInput) {
+            passwordInput.classList.add("is-invalid");
+            passwordInput.setAttribute("aria-invalid", "true");
+            passwordInput.focus();
+            passwordInput.select();
+        }
+    }
+
+    function resetPasswordField() {
+        clearPasswordError();
+        if (!passwordInput) {
+            return;
+        }
+        passwordInput.value = "";
+        passwordInput.type = "password";
+        const toggle = modalElement.querySelector("[data-password-toggle]");
+        const icon = toggle ? toggle.querySelector("[data-password-toggle-icon]") : null;
+        if (toggle) {
+            toggle.setAttribute("aria-label", "Mostra password");
+            toggle.setAttribute("title", "Mostra password");
+            toggle.setAttribute("aria-pressed", "false");
+        }
+        if (icon) {
+            icon.classList.add("ti-eye");
+            icon.classList.remove("ti-eye-off");
+        }
+    }
+
     function closeModal() {
         modalElement.hidden = true;
         document.body.classList.remove("st-confirm-open");
         form.removeAttribute("action");
+        resetPasswordField();
     }
 
     function openModal(action, name) {
         form.action = action || "";
         nameElement.textContent = name || "Riparazione selezionata";
+        resetPasswordField();
         modalElement.hidden = false;
         document.body.classList.add("st-confirm-open");
+        if (passwordInput) {
+            window.setTimeout(function () {
+                passwordInput.focus();
+            }, 0);
+        }
+    }
+
+    const passwordToggle = modalElement.querySelector("[data-password-toggle]");
+    if (passwordToggle && passwordInput) {
+        passwordToggle.addEventListener("click", function (event) {
+            event.preventDefault();
+            const visible = passwordInput.type === "text";
+            passwordInput.type = visible ? "password" : "text";
+            if (passwordInput.readOnly) {
+                passwordInput.removeAttribute("readonly");
+            }
+            const label = visible ? "Mostra password" : "Nascondi password";
+            passwordToggle.setAttribute("aria-label", label);
+            passwordToggle.setAttribute("title", label);
+            passwordToggle.setAttribute("aria-pressed", visible ? "false" : "true");
+            const icon = passwordToggle.querySelector("[data-password-toggle-icon]");
+            if (icon) {
+                icon.classList.toggle("ti-eye", visible);
+                icon.classList.toggle("ti-eye-off", !visible);
+            }
+        });
     }
 
     document.querySelectorAll(".js-delete-pratica").forEach(function (button) {
         button.addEventListener("click", function () {
             openModal(button.dataset.deleteAction, button.dataset.deleteName);
         });
+    });
+
+    form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        if (!form.action) {
+            return;
+        }
+        clearPasswordError();
+        if (passwordInput) {
+            passwordInput.removeAttribute("readonly");
+        }
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) {
+            submitButton.disabled = true;
+        }
+        fetch(form.action, {
+            method: "POST",
+            body: new FormData(form),
+            headers: {
+                "X-Requested-With": "XMLHttpRequest",
+                Accept: "application/json",
+            },
+            credentials: "same-origin",
+        })
+            .then(function (response) {
+                return response.text().then(function (text) {
+                    var data = null;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (error) {
+                        data = null;
+                    }
+                    return { okHttp: response.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                if (result.data && result.data.ok) {
+                    window.location.reload();
+                    return;
+                }
+                showPasswordError(
+                    (result.data && result.data.message) ||
+                        "Password errata."
+                );
+                if (submitButton) {
+                    submitButton.disabled = false;
+                }
+            })
+            .catch(function () {
+                showPasswordError("Impossibile verificare la password. Riprova.");
+                if (submitButton) {
+                    submitButton.disabled = false;
+                }
+            });
     });
 
     cancelButton.addEventListener("click", closeModal);
@@ -1034,6 +1198,10 @@ function initPraticaDeleteConfirm() {
             closeModal();
         }
     });
+
+    if (passwordError && !passwordError.hidden && passwordError.textContent.trim()) {
+        playEliminaRiparazioneErrorSound();
+    }
 }
 
 function disableBrowserFieldSuggestions(root) {
@@ -1200,6 +1368,7 @@ function disableBrowserFieldSuggestions(root) {
 
         const skipReadonlyGuard =
             field.classList.contains("st-date-native") ||
+            field.hasAttribute("data-keep-editable") ||
             field.type === "date" ||
             field.type === "datetime-local" ||
             field.type === "time" ||
@@ -1622,6 +1791,77 @@ function initKeyboardFocusScroll() {
     });
 }
 
+function initTelefonoZoom() {
+    const modal = document.getElementById("telefonoZoomModal");
+    const numberEl = document.getElementById("telefonoZoomNumber");
+    const titleEl = document.getElementById("telefonoZoomTitle");
+    const iconGlyph = document.getElementById("telefonoZoomIconGlyph");
+    const closeBtn = document.getElementById("telefonoZoomClose");
+
+    if (!modal || !numberEl || !closeBtn) {
+        return;
+    }
+
+    function closeModal() {
+        modal.hidden = true;
+        document.body.classList.remove("st-confirm-open");
+        numberEl.textContent = "";
+    }
+
+    function openModal(rawHref, label) {
+        const href = String(rawHref || "").trim();
+        const match = href.match(/^tel:(.+)$/i);
+        if (!match) {
+            return;
+        }
+        const number = decodeURIComponent(match[1]).replace(/\s+/g, " ").trim();
+        if (!number) {
+            return;
+        }
+        const kind = (label || "").toLowerCase();
+        const isMobile = kind.indexOf("cell") >= 0 || kind.indexOf("mobile") >= 0;
+        titleEl.textContent = isMobile ? "Cellulare" : "Telefono";
+        if (iconGlyph) {
+            iconGlyph.className = isMobile ? "ti ti-device-mobile" : "ti ti-phone";
+        }
+        numberEl.textContent = number;
+        modal.hidden = false;
+        document.body.classList.add("st-confirm-open");
+        closeBtn.focus();
+    }
+
+    document.addEventListener(
+        "click",
+        function (event) {
+            const link = event.target.closest('a[href^="tel:"], a[href^="TEL:"]');
+            if (!link || link.closest("#telefonoZoomModal")) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            openModal(
+                link.getAttribute("href"),
+                link.getAttribute("title") || link.getAttribute("aria-label") || ""
+            );
+        },
+        true
+    );
+
+    closeBtn.addEventListener("click", closeModal);
+
+    modal.addEventListener("click", function (event) {
+        if (event.target === modal) {
+            closeModal();
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !modal.hidden) {
+            closeModal();
+        }
+    });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
     initShortYearDateFields(document);
     syncConsegnaMinDate(document);
@@ -1629,6 +1869,7 @@ document.addEventListener("DOMContentLoaded", function () {
     initCollapsibleSections();
     initComunicazioneDeleteConfirm();
     initPraticaDeleteConfirm();
+    initTelefonoZoom();
     initLogoutOnClose();
     initKeyboardFocusScroll();
     disableBrowserFieldSuggestions(document);

@@ -33,7 +33,9 @@ from apps.pratiche.models import (
 from apps.pratiche.ddt_service import (
     DDT_ASPETTO_DEFAULT,
     DDT_CAUSALE_DEFAULT,
+    DDT_TRASPORTO_CHOICES,
     DDT_TRASPORTO_DEFAULT,
+    normalize_trasporto_a_cura,
     DDT_VETTORE_DEFAULT,
     buste_aperte_queryset,
     find_busta_aperta_by_codice,
@@ -443,14 +445,10 @@ class PraticaForm(forms.ModelForm):
         riparatore = cleaned_data.get("riparatore")
         centro_assistenza = cleaned_data.get("centro_assistenza")
 
-        if is_assistenza_riparatore(riparatore):
-            if not centro_assistenza:
-                self.add_error(
-                    "centro_assistenza",
-                    "Seleziona un centro assistenza.",
-                )
-        else:
+        if not is_assistenza_riparatore(riparatore):
+            # Fuori da Assistenza il centro non va salvato.
             cleaned_data["centro_assistenza"] = None
+        # Con riparatore Assistenza il centro è consigliato ma non obbligatorio.
 
         for field_name in PRATICA_DATE_FIELDS:
             value = cleaned_data.get(field_name)
@@ -466,6 +464,14 @@ class PraticaForm(forms.ModelForm):
                 self.add_error(field_name, exc)
 
         tipologia = cleaned_data.get("tipologia")
+        tipo_metallo = (cleaned_data.get("tipo_metallo") or "").strip()
+        if tipo_metallo in {
+            Pratica.TipoMetallo.ORO,
+            Pratica.TipoMetallo.ARGENTO,
+            Pratica.TipoMetallo.PLATINO,
+        }:
+            cleaned_data["tipologia"] = Pratica.Tipologia.PREZIOSO
+            tipologia = Pratica.Tipologia.PREZIOSO
         cliente = cleaned_data.get("cliente")
         referente_cognome = (cleaned_data.get("referente_cognome") or "").strip().upper()
         referente_nome = _format_referente_nome(cleaned_data.get("referente_nome"))
@@ -514,15 +520,13 @@ class PraticaForm(forms.ModelForm):
                     "Inserisci il telefono o il cellulare, oppure conferma «Forza salvataggio».",
                 )
 
-        if tipologia == Pratica.Tipologia.PREZIOSO:
-            tipo_metallo = (cleaned_data.get("tipo_metallo") or "").strip()
-            if tipo_metallo:
-                peso = cleaned_data.get("peso_grammi")
-                if peso is None or peso <= 0:
-                    self.add_error(
-                        "peso_grammi",
-                        "Inserisci il peso quando è indicato il tipo di metallo.",
-                    )
+        if tipologia == Pratica.Tipologia.PREZIOSO and tipo_metallo:
+            peso = cleaned_data.get("peso_grammi")
+            if peso is None or peso <= 0:
+                self.add_error(
+                    "peso_grammi",
+                    "Inserisci il peso quando è indicato il tipo di metallo.",
+                )
 
         stato = cleaned_data.get("stato")
         senza_spesa = bool(cleaned_data.get("senza_spesa"))
@@ -1071,11 +1075,11 @@ class DdtCreateForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    trasporto_a_cura = forms.CharField(
+    trasporto_a_cura = forms.ChoiceField(
         label="Trasporto a cura",
-        max_length=80,
+        choices=DDT_TRASPORTO_CHOICES,
         required=False,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     vettore = forms.CharField(
         label="Vettore",
@@ -1132,8 +1136,8 @@ class DdtCreateForm(forms.Form):
             self.fields["aspetto_beni"].initial = (
                 (cfg.ddt_aspetto_beni or DDT_ASPETTO_DEFAULT).strip() or DDT_ASPETTO_DEFAULT
             )
-            self.fields["trasporto_a_cura"].initial = (
-                (cfg.ddt_trasporto_a_cura or DDT_TRASPORTO_DEFAULT).strip() or DDT_TRASPORTO_DEFAULT
+            self.fields["trasporto_a_cura"].initial = normalize_trasporto_a_cura(
+                cfg.ddt_trasporto_a_cura
             )
             self.fields["vettore"].initial = (cfg.ddt_vettore or DDT_VETTORE_DEFAULT).strip() or DDT_VETTORE_DEFAULT
 
@@ -1149,6 +1153,9 @@ class DdtCreateForm(forms.Form):
         if not value:
             raise forms.ValidationError("Indica un sezionale.")
         return value
+
+    def clean_trasporto_a_cura(self):
+        return normalize_trasporto_a_cura(self.cleaned_data.get("trasporto_a_cura"))
 
     def clean(self):
         cleaned = super().clean()
@@ -1192,11 +1199,11 @@ class DdtUpdateForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
-    trasporto_a_cura = forms.CharField(
+    trasporto_a_cura = forms.ChoiceField(
         label="Trasporto a cura",
-        max_length=80,
+        choices=DDT_TRASPORTO_CHOICES,
         required=False,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     vettore = forms.CharField(
         label="Vettore",
@@ -1245,9 +1252,14 @@ class DdtUpdateForm(forms.Form):
             self.fields["data_documento"].initial = ddt.data_documento
             self.fields["causale"].initial = ddt.causale
             self.fields["aspetto_beni"].initial = ddt.aspetto_beni
-            self.fields["trasporto_a_cura"].initial = ddt.trasporto_a_cura
+            self.fields["trasporto_a_cura"].initial = normalize_trasporto_a_cura(
+                ddt.trasporto_a_cura
+            )
             self.fields["vettore"].initial = ddt.vettore
             self.fields["colli"].initial = ddt.colli
             self.fields["peso_lordo_kg"].initial = ddt.peso_lordo_kg
             self.fields["data_inizio_trasporto"].initial = ddt.data_inizio_trasporto
             self.fields["note"].initial = ddt.note
+
+    def clean_trasporto_a_cura(self):
+        return normalize_trasporto_a_cura(self.cleaned_data.get("trasporto_a_cura"))

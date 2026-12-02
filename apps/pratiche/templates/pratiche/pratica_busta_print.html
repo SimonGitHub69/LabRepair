@@ -5,7 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Busta riparazione · {{ pratica.codice }}</title>
-    <link rel="stylesheet" href="{% static 'securtek/css/busta_print.css' %}?v=20260918-barcode-nodash">
+    <link rel="stylesheet" href="{% static 'securtek/css/busta_print.css' %}?v={{ app_version }}-busta-vert4">
+    <script src="{% static 'securtek/js/busta_fit_text.js' %}?v={{ app_version }}-busta-vert4"></script>
 </head>
 <body>
     {% csrf_token %}
@@ -37,7 +38,16 @@
             }).catch(function () {});
         }
 
+        function fitPrintText() {
+            if (typeof window.labrepairFitBustaPrintText === "function") {
+                window.labrepairFitBustaPrintText(document);
+            } else if (typeof window.labrepairFitBustaClienteNames === "function") {
+                window.labrepairFitBustaClienteNames(document);
+            }
+        }
+
         function doPrint() {
+            fitPrintText();
             window.print();
             markPrinted();
         }
@@ -99,10 +109,15 @@
             btn.addEventListener("click", readyPrint);
         }
 
-        if (document.readyState === "complete") {
+        function onReady() {
+            fitPrintText();
             readyPrint();
+        }
+
+        if (document.readyState === "complete") {
+            onReady();
         } else {
-            window.addEventListener("load", readyPrint);
+            window.addEventListener("load", onReady);
         }
     })();
     </script>

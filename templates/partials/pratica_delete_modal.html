@@ -1,4 +1,5 @@
-<div class="st-confirm" id="deletePraticaModal" hidden>
+{% with elimina_errore=request.GET.elimina_errore %}
+<div class="st-confirm" id="deletePraticaModal" {% if elimina_errore != "password" and elimina_errore != "mancante" %}hidden{% endif %}>
     <div class="st-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="deletePraticaTitle">
         <form method="post" id="deletePraticaForm">
             {% csrf_token %}
@@ -16,6 +17,36 @@
                         <span class="st-confirm-name" id="deletePraticaName">Riparazione selezionata</span>
                         non sarà più visibile nell&apos;elenco.
                     </div>
+                    <div class="st-confirm-password">
+                        <label class="form-label" for="deletePraticaPassword">Password</label>
+                        <div class="st-password-field">
+                            <input type="password"
+                                   name="password_elimina"
+                                   id="deletePraticaPassword"
+                                   class="form-control{% if elimina_errore == 'password' or elimina_errore == 'mancante' %} is-invalid{% endif %}"
+                                   required
+                                   autocomplete="new-password"
+                                   maxlength="128"
+                                   {% if elimina_errore == "password" or elimina_errore == "mancante" %}aria-invalid="true"{% endif %}>
+                            <button type="button"
+                                    class="st-password-toggle"
+                                    data-password-toggle
+                                    data-password-target="deletePraticaPassword"
+                                    aria-label="Mostra password"
+                                    aria-pressed="false"
+                                    title="Mostra password">
+                                <i class="ti ti-eye" data-password-toggle-icon></i>
+                            </button>
+                        </div>
+                        <div class="alert alert-danger py-2 px-3 mt-2 mb-0"
+                             id="deletePraticaPasswordError"
+                             role="alert"
+                             {% if elimina_errore != "password" and elimina_errore != "mancante" %}hidden{% endif %}>
+                            {% if elimina_errore == "password" or elimina_errore == "mancante" %}
+                                Password errata.
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -31,3 +62,13 @@
         </form>
     </div>
 </div>
+{% if elimina_errore == "password" or elimina_errore == "mancante" %}
+<script>
+    document.body.classList.add("st-confirm-open");
+    var deletePasswordField = document.getElementById("deletePraticaPassword");
+    if (deletePasswordField) {
+        deletePasswordField.focus();
+    }
+</script>
+{% endif %}
+{% endwith %}

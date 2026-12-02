@@ -149,20 +149,101 @@
         }
     }
 
+    function fitBustaClienteNames(doc) {
+        if (typeof window.labrepairFitBustaPrintText === "function") {
+            window.labrepairFitBustaPrintText(doc);
+            return;
+        }
+        if (typeof window.labrepairFitBustaClienteNames === "function") {
+            window.labrepairFitBustaClienteNames(doc);
+            if (typeof window.labrepairClipBustaDescrizioni === "function") {
+                window.labrepairClipBustaDescrizioni(doc);
+            }
+            return;
+        }
+        const nodes = doc.querySelectorAll(
+            ".busta-row-cliente.has-riparatore .busta-row-main .busta-value"
+        );
+        const win = doc.defaultView || window;
+        nodes.forEach(function (el) {
+            if (!el || !String(el.textContent || "").trim()) {
+                return;
+            }
+            const computed = win.getComputedStyle(el);
+            let size = parseFloat(computed.fontSize);
+            if (!size || !isFinite(size)) {
+                return;
+            }
+            const minSize = Math.max(12, size * 0.82);
+            el.style.whiteSpace = "nowrap";
+            el.style.overflow = "hidden";
+            el.style.textOverflow = "clip";
+            let guard = 0;
+            while (el.scrollWidth > el.clientWidth + 1 && size > minSize && guard < 48) {
+                size -= 0.4;
+                el.style.fontSize = size.toFixed(2) + "px";
+                guard += 1;
+            }
+            if (el.scrollWidth > el.clientWidth + 1) {
+                el.style.textOverflow = "ellipsis";
+            }
+        });
+    }
+
+    function applyBustaTextFit(html) {
+        return new Promise(function (resolve) {
+            if (!html) {
+                resolve(html);
+                return;
+            }
+            const frame = document.createElement("iframe");
+            frame.setAttribute("aria-hidden", "true");
+            frame.style.cssText =
+                "position:fixed;left:-12000px;top:0;width:210mm;height:297mm;" +
+                "border:0;opacity:0;pointer-events:none;";
+            document.body.appendChild(frame);
+            const doc = frame.contentDocument || frame.contentWindow.document;
+            let settled = false;
+
+            function finish() {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                try {
+                    fitBustaClienteNames(doc);
+                    const out =
+                        "<!DOCTYPE html>" + doc.documentElement.outerHTML;
+                    resolve(out);
+                } catch (error) {
+                    resolve(html);
+                } finally {
+                    frame.remove();
+                }
+            }
+
+            doc.open();
+            doc.write(html);
+            doc.close();
+            waitForPrintReady(doc, finish);
+            setTimeout(finish, 4000);
+        });
+    }
+
     async function buildDocument(sheetHtml, cssUrl) {
         const cssText = await fetchCssText(cssUrl);
         const styleBlock = cssText
             ? "<style>" + cssText + "</style>"
             : "<link rel='stylesheet' href='" + cssUrl + "'>";
 
-        return (
+        const html =
             "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'>" +
             "<title>Busta riparazione</title>" +
             styleBlock +
             "</head><body>" +
             sheetHtml +
-            "</body></html>"
-        );
+            "</body></html>";
+        return applyBustaTextFit(html);
     }
 
     function waitForStylesheets(doc, callback) {
@@ -494,6 +575,22 @@
         return true;
     }
 
+    async function ensureCentroForSave() {
+        if (
+            typeof window.labrepairNeedsSenzaCentroForce === "function" &&
+            window.labrepairNeedsSenzaCentroForce()
+        ) {
+            const continua =
+                typeof window.labrepairPromptSenzaCentroForce === "function"
+                    ? await window.labrepairPromptSenzaCentroForce()
+                    : false;
+            if (!continua) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     async function maybeSaveBeforePrint() {
         if (skipFinalSave || !wantsSave()) {
             return null;
@@ -503,6 +600,9 @@
             return null;
         }
         if (!(await ensureTelefonoForSave())) {
+            throw cancelledError();
+        }
+        if (!(await ensureCentroForSave())) {
             throw cancelledError();
         }
         if (typeof window.labrepairValidatePraticaForm === "function") {
@@ -634,9 +734,12 @@
         // Altrimenti, se Parametri PC richiede salvataggio, salva prima dell'anteprima
         // così la busta mostra le modifiche correnti del form.
 
-        // Conferme (es. telefono) PRIMA del modal busta, altrimenti restano sotto e bloccano.
+        // Conferme (es. telefono / centro) PRIMA del modal busta, altrimenti restano sotto e bloccano.
         if (!options.skipSave && !skipFinalSave && wantsSave()) {
             if (!(await ensureTelefonoForSave())) {
+                return;
+            }
+            if (!(await ensureCentroForSave())) {
                 return;
             }
         }
@@ -722,6 +825,9 @@
         forceSave = true;
 
         if (!(await ensureTelefonoForSave())) {
+            return;
+        }
+        if (!(await ensureCentroForSave())) {
             return;
         }
 

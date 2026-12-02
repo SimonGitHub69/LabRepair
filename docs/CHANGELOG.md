@@ -9,6 +9,91 @@ La versione corrente è nel file `VERSION` e compare in sidebar, piè di pagina,
 
 ---
 
+# [0.9.44] - 2026-12-02
+
+## Modificato
+
+- Scheda riparazione: selezionando metallo **Oro**, **Argento** o **Platino** la tipologia passa automaticamente a **Prezioso**.
+
+---
+
+# [0.9.43] - 2026-12-02
+
+## Modificato
+
+- Riparazioni: **Annulla** (e Salva) dalla scheda tornano all’elenco con i filtri/ricerca precedenti, non alla lista completa.
+
+---
+
+# [0.9.42] - 2026-12-02
+
+## Aggiunto
+
+- Elenco riparazioni: filtro **Intervento da** / **Intervento a** (intervallo su data accettazione).
+
+---
+
+# [0.9.41] - 2026-12-02
+
+## Modificato
+
+- Statistica dettaglio: per ogni negozio sempre **Num**, **Prezzo pubblico**, **Prezzo pagato**, **Costo**; intestazioni su più righe per colonne più strette.
+
+---
+
+# [0.9.40] - 2026-12-02
+
+## Aggiunto
+
+- Statistica dettaglio: colonne **Prezzo pagato** e **Costo** per ogni negozio (oltre al valore selezionato), con relativi totali.
+
+---
+
+# [0.9.39] - 2026-12-02
+
+## Aggiunto
+
+- Statistica: filtro **Stato** (Tutti / Accettazione / Riparatore / In consegna / Evasa / Non ritirata / Annullata), applicato a grafico, totali ed export.
+
+---
+
+# [0.9.38] - 2026-10-28
+
+## Aggiunto
+
+- Eliminazione riparazione: password configurabile in Parametri programma; avviso «Password errata» e suono se non corretta.
+- Elenco riparazioni e dashboard: colonna/area telefoni (cellulare + telefono); click sul numero apre maschera con numero ingrandito (solo Chiudi).
+- Dashboard: codice riparazione cliccabile (apre la scheda in modifica) in Ultime riparazioni e Consegne vicine.
+
+## Modificato
+
+- Busta parte A: descrizione lunga usa lo spazio verticale residuo (font ridotto se serve); niente a capo in stampa sulla sola parte A; parte B allineata orizzontalmente alla A senza spostare barcode/impaginazione.
+- Dashboard: telefoni allineati a sinistra con colonne a larghezza fissa.
+
+---
+
+# [0.9.36] - 2026-10-10
+
+## Modificato
+
+- DDT: Trasporto a cura come combo (vuoto / Mittente / Destinatario / Vettore) in bolla e in configurazione.
+
+---
+
+# [0.9.35] - 2026-10-10
+
+## Aggiunto
+
+- Busta: con nominativo lungo il font si riduce solo se serve, avvicinandosi a Ripar. senza spostare la label.
+- Riparatore ASSISTENZA senza centro: avviso e conferma, salvataggio consentito.
+- DDT: propone solo buste con riparatore ASSISTENZA (anche senza centro); esclude In consegna ed Evase; alle buste senza centro assegna il centro del DDT.
+
+## Modificato
+
+- Statistica: migliaia italiane, costo totale, colonna Totale in dettaglio.
+
+---
+
 # [0.9.34] - 2026-10-08
 
 ## Aggiunto

@@ -9,6 +9,7 @@ from apps.core.negozi import get_negozio_ddt_settings, normalize_negozio_code
 from apps.pratiche.models import Ddt, DdtRiga, Pratica
 
 STATI_BUSTE_CHIUSE = {
+    Pratica.Stato.IN_CONSEGNA,
     Pratica.Stato.EVASA,
     Pratica.Stato.COMPLETATA,
     Pratica.Stato.ANNULLATA,
@@ -18,8 +19,31 @@ STATI_BUSTE_CHIUSE = {
 DDT_SEZIONALE_DEFAULT = "R"
 DDT_CAUSALE_DEFAULT = "C/RIPARAZIONE"
 DDT_ASPETTO_DEFAULT = "SACCHETTO"
-DDT_TRASPORTO_DEFAULT = "Vettore"
+DDT_TRASPORTO_MITTENTE = "Mittente"
+DDT_TRASPORTO_DESTINATARIO = "Destinatario"
+DDT_TRASPORTO_VETTORE = "Vettore"
+DDT_TRASPORTO_DEFAULT = DDT_TRASPORTO_VETTORE
+DDT_TRASPORTO_CHOICES = (
+    ("", ""),
+    (DDT_TRASPORTO_MITTENTE, DDT_TRASPORTO_MITTENTE),
+    (DDT_TRASPORTO_DESTINATARIO, DDT_TRASPORTO_DESTINATARIO),
+    (DDT_TRASPORTO_VETTORE, DDT_TRASPORTO_VETTORE),
+)
+DDT_TRASPORTO_VALUES = {value for value, _label in DDT_TRASPORTO_CHOICES if value}
 DDT_VETTORE_DEFAULT = "GLS"
+
+
+def normalize_trasporto_a_cura(value):
+    """None → default Vettore; stringa vuota consentita; altri valori fuori elenco → Vettore."""
+    if value is None:
+        return DDT_TRASPORTO_DEFAULT
+    text = str(value).strip()
+    if not text:
+        return ""
+    for choice, _label in DDT_TRASPORTO_CHOICES:
+        if choice and text.casefold() == choice.casefold():
+            return choice
+    return DDT_TRASPORTO_DEFAULT
 
 
 def get_ddt_sezionale_default(negozio=None):
@@ -90,12 +114,25 @@ def format_busta_descrizione(pratica):
 
 
 def buste_aperte_queryset(centro_assistenza_id=None, exclude_in_ddt=True):
+    """Buste aperte con riparatore ASSISTENZA, escluse In consegna / Evase / chiuse."""
+    from apps.pratiche.riparatori import (
+        ASSISTENZA_RIPARATORE_DENOMINAZIONE,
+        get_assistenza_riparatore_id,
+    )
+
     qs = (
         Pratica.objects.filter(is_active=True)
         .exclude(stato__in=STATI_BUSTE_CHIUSE)
-        .select_related("cliente", "tipo_oggetto", "centro_assistenza")
+        .select_related("cliente", "tipo_oggetto", "centro_assistenza", "riparatore")
         .order_by("codice", "id")
     )
+    assistenza_id = get_assistenza_riparatore_id()
+    if assistenza_id:
+        qs = qs.filter(riparatore_id=assistenza_id)
+    else:
+        qs = qs.filter(
+            riparatore__denominazione__iexact=ASSISTENZA_RIPARATORE_DENOMINAZIONE
+        )
     if centro_assistenza_id:
         qs = qs.filter(centro_assistenza_id=centro_assistenza_id)
     if exclude_in_ddt:
@@ -104,9 +141,33 @@ def buste_aperte_queryset(centro_assistenza_id=None, exclude_in_ddt=True):
     return qs.distinct()
 
 
+def buste_senza_centro_queryset(exclude_in_ddt=True):
+    """Buste ASSISTENZA aperte senza centro assistenza."""
+    return buste_aperte_queryset(exclude_in_ddt=exclude_in_ddt).filter(
+        centro_assistenza__isnull=True
+    )
+
+
+def buste_per_ddt_create(centro_assistenza_id=None, exclude_in_ddt=True):
+    """Buste ASSISTENZA del centro + buste ASSISTENZA senza centro."""
+    by_id = {}
+    if centro_assistenza_id:
+        for pratica in buste_aperte_queryset(
+            centro_assistenza_id, exclude_in_ddt=exclude_in_ddt
+        ):
+            by_id[pratica.pk] = pratica
+    for pratica in buste_senza_centro_queryset(exclude_in_ddt=exclude_in_ddt):
+        by_id[pratica.pk] = pratica
+    return sorted(
+        by_id.values(),
+        key=lambda p: ((p.codice or "").upper(), p.pk),
+    )
+
+
 def serialize_busta_for_ddt(pratica, *, extra=False):
     cliente = (pratica.cliente_label or "").upper()
     centro = ""
+    senza_centro = not pratica.centro_assistenza_id
     if pratica.centro_assistenza_id and pratica.centro_assistenza:
         centro = pratica.centro_assistenza.ragione_sociale or ""
     return {
@@ -118,8 +179,9 @@ def serialize_busta_for_ddt(pratica, *, extra=False):
         "peso": str(pratica.peso_grammi or 0),
         "articolo": (pratica.codice or "").strip(),
         "descrizione": f"BUSTA {cliente}".strip() if cliente else "BUSTA",
-        "centro": centro,
-        "extra": bool(extra),
+        "centro": centro or ("(senza centro)" if senza_centro else ""),
+        "senza_centro": senza_centro,
+        "extra": bool(extra) or senza_centro,
     }
 
 
@@ -165,13 +227,8 @@ def parse_busta_codici(raw_value):
 
 def centri_assistenza_con_buste_aperte():
     ids = (
-        Pratica.objects.filter(
-            is_active=True,
-            centro_assistenza_id__isnull=False,
-            ddt_numero="",
-        )
-        .exclude(stato__in=STATI_BUSTE_CHIUSE)
-        .exclude(ddt_righe__is_active=True, ddt_righe__ddt__is_active=True)
+        buste_aperte_queryset()
+        .filter(centro_assistenza_id__isnull=False)
         .values_list("centro_assistenza_id", flat=True)
         .distinct()
     )
@@ -224,9 +281,15 @@ def create_ddt(
     if not pratiche:
         raise ValueError("Seleziona almeno una busta aperta.")
 
+    from apps.pratiche.riparatori import is_assistenza_riparatore
+
     for pratica in pratiche:
         if pratica.stato in STATI_BUSTE_CHIUSE:
             raise ValueError(f"La riparazione {pratica.codice} non è una busta aperta.")
+        if not is_assistenza_riparatore(pratica.riparatore):
+            raise ValueError(
+                f"La riparazione {pratica.codice} non ha riparatore ASSISTENZA."
+            )
         if (pratica.ddt_numero or "").strip():
             raise ValueError(
                 f"La riparazione {pratica.codice} ha già il DDT {pratica.ddt_numero}."
@@ -249,7 +312,7 @@ def create_ddt(
         centro_assistenza=centro_assistenza,
         causale=(causale or DDT_CAUSALE_DEFAULT).strip() or DDT_CAUSALE_DEFAULT,
         aspetto_beni=(aspetto_beni or DDT_ASPETTO_DEFAULT).strip() or DDT_ASPETTO_DEFAULT,
-        trasporto_a_cura=(trasporto_a_cura or DDT_TRASPORTO_DEFAULT).strip() or DDT_TRASPORTO_DEFAULT,
+        trasporto_a_cura=normalize_trasporto_a_cura(trasporto_a_cura),
         vettore=(vettore or DDT_VETTORE_DEFAULT).strip() or DDT_VETTORE_DEFAULT,
         peso_lordo_kg=peso_lordo_kg,
         colli=colli if colli is not None else len(pratiche),
@@ -294,11 +357,16 @@ def buste_per_ddt_edit(ddt):
 
 
 def _apply_pratica_on_ddt_assign(pratica, ddt, user=None):
-    """Collega DDT alla busta e, se in Accettazione, passa a Riparatore + data riparatore."""
+    """Collega DDT alla busta: numero/data DDT, centro se mancante, stato Accettazione→Riparatore."""
     update_fields = ["ddt_numero", "ddt_data", "updated_by", "updated_at"]
     pratica.ddt_numero = ddt.numero_display
     pratica.ddt_data = ddt.data_documento
     pratica.updated_by = user
+
+    # Busta "anonima" (senza centro): prende il centro assistenza scelto sul DDT.
+    if not pratica.centro_assistenza_id and ddt.centro_assistenza_id:
+        pratica.centro_assistenza = ddt.centro_assistenza
+        update_fields.append("centro_assistenza")
 
     # Solo se ancora in Accettazione: non toccare stati già avanzati.
     if pratica.stato == Pratica.Stato.ACCETTAZIONE:
@@ -363,9 +431,7 @@ def update_ddt(
     if aspetto_beni is not None:
         ddt.aspetto_beni = (aspetto_beni or DDT_ASPETTO_DEFAULT).strip() or DDT_ASPETTO_DEFAULT
     if trasporto_a_cura is not None:
-        ddt.trasporto_a_cura = (
-            (trasporto_a_cura or DDT_TRASPORTO_DEFAULT).strip() or DDT_TRASPORTO_DEFAULT
-        )
+        ddt.trasporto_a_cura = normalize_trasporto_a_cura(trasporto_a_cura)
     if vettore is not None:
         ddt.vettore = (vettore or DDT_VETTORE_DEFAULT).strip() or DDT_VETTORE_DEFAULT
     if peso_lordo_kg is not None:
@@ -420,8 +486,14 @@ def add_ddt_riga(*, ddt, pratica, user=None):
         raise ValueError("DDT non trovato.")
     if not pratica or not pratica.is_active:
         raise ValueError("Riparazione non valida.")
+    from apps.pratiche.riparatori import is_assistenza_riparatore
+
     if pratica.stato in STATI_BUSTE_CHIUSE:
         raise ValueError(f"La riparazione {pratica.codice} non è una busta aperta.")
+    if not is_assistenza_riparatore(pratica.riparatore):
+        raise ValueError(
+            f"La riparazione {pratica.codice} non ha riparatore ASSISTENZA."
+        )
     existing_numero = (pratica.ddt_numero or "").strip()
     if existing_numero and existing_numero != ddt.numero_display:
         raise ValueError(f"La riparazione {pratica.codice} ha già il DDT {existing_numero}.")

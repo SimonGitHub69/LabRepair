@@ -66,6 +66,31 @@
         top: 0;
         z-index: 1;
     }
+    .st-stat-table-wrap th.st-stat-th-metric {
+        font-size: 0.72rem;
+        font-weight: 600;
+        line-height: 1.15;
+        max-width: 4.75rem;
+        min-width: 3.75rem;
+        padding-left: 0.35rem;
+        padding-right: 0.35rem;
+        vertical-align: bottom;
+        white-space: normal;
+    }
+    .st-stat-table-wrap th.st-stat-th-metric .st-stat-th-store {
+        display: block;
+        text-transform: uppercase;
+    }
+    .st-stat-table-wrap th.st-stat-th-periodo {
+        min-width: 5.5rem;
+        white-space: nowrap;
+    }
+    .st-stat-table-wrap td {
+        font-size: 0.82rem;
+        padding-left: 0.35rem;
+        padding-right: 0.35rem;
+        white-space: nowrap;
+    }
     .st-stat-table-wrap tfoot th,
     .st-stat-table-wrap tfoot td {
         background: var(--tblr-bg-surface-secondary, #f6f8fb);
@@ -80,7 +105,7 @@
 {% block content %}
 <div class="page-header d-print-none mb-3">
     <h2 class="page-title">Statistica</h2>
-    <div class="text-secondary">Riparazioni acquisite per negozio, in base alla data di apertura.</div>
+    <div class="text-secondary">Riparazioni per negozio, in base alla data di apertura; filtro stato opzionale.</div>
 </div>
 
 <div class="card mb-3">
@@ -90,11 +115,11 @@
                 <div class="form-label">Periodo</div>
                 <div class="btn-group" role="group" aria-label="Granularità">
                     <a class="btn {% if granularita == 'giorno' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
-                       href="{% url 'dashboard:statistica' %}?g=giorno">Giorno</a>
+                       href="{% url 'dashboard:statistica' %}?g=giorno{% if stato %}&amp;stato={{ stato }}{% endif %}{% if dal %}&amp;dal={{ dal }}{% endif %}{% if al %}&amp;al={{ al }}{% endif %}">Giorno</a>
                     <a class="btn {% if granularita == 'mese' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
-                       href="{% url 'dashboard:statistica' %}?g=mese">Mese</a>
+                       href="{% url 'dashboard:statistica' %}?g=mese{% if stato %}&amp;stato={{ stato }}{% endif %}{% if dal %}&amp;dal={{ dal }}{% endif %}{% if al %}&amp;al={{ al }}{% endif %}">Mese</a>
                     <a class="btn {% if granularita == 'anno' %}btn-primary{% else %}btn-outline-secondary{% endif %}"
-                       href="{% url 'dashboard:statistica' %}?g=anno">Anno</a>
+                       href="{% url 'dashboard:statistica' %}?g=anno{% if stato %}&amp;stato={{ stato }}{% endif %}{% if dal %}&amp;dal={{ dal }}{% endif %}{% if al %}&amp;al={{ al }}{% endif %}">Anno</a>
                 </div>
             </div>
             <input type="hidden" name="g" value="{{ granularita }}">
@@ -105,6 +130,15 @@
             <div>
                 <label class="form-label" for="statAl">Al</label>
                 <input class="form-control" type="date" id="statAl" name="al" value="{{ al }}">
+            </div>
+            <div>
+                <label class="form-label" for="statStato">Stato</label>
+                <select class="form-select" id="statStato" name="stato">
+                    <option value="">Tutti gli stati</option>
+                    {% for value, label in stati_filtro %}
+                    <option value="{{ value }}" {% if stato == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
             </div>
             <div>
                 <button type="submit" class="btn btn-primary">Aggiorna</button>
@@ -144,13 +178,13 @@
         <div class="card-actions btn-list">
             <a class="btn btn-outline-secondary btn-sm"
                data-stat-export="csv"
-               href="{% url 'dashboard:statistica_export' %}?formato=csv&amp;g={{ granularita }}&amp;dal={{ dal }}&amp;al={{ al }}">
+               href="{% url 'dashboard:statistica_export' %}?formato=csv&amp;g={{ granularita }}&amp;dal={{ dal }}&amp;al={{ al }}{% if stato %}&amp;stato={{ stato }}{% endif %}">
                 <i class="ti ti-file-text"></i>
                 CSV
             </a>
             <a class="btn btn-outline-secondary btn-sm"
                data-stat-export="xlsx"
-               href="{% url 'dashboard:statistica_export' %}?formato=xlsx&amp;g={{ granularita }}&amp;dal={{ dal }}&amp;al={{ al }}">
+               href="{% url 'dashboard:statistica_export' %}?formato=xlsx&amp;g={{ granularita }}&amp;dal={{ dal }}&amp;al={{ al }}{% if stato %}&amp;stato={{ stato }}{% endif %}">
                 <i class="ti ti-file-spreadsheet"></i>
                 Excel
             </a>
@@ -165,5 +199,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'securtek/js/statistica.js' %}?v={{ app_version }}-stat11"></script>
+<script src="{% static 'securtek/js/statistica.js' %}?v={{ app_version }}-stat14"></script>
 {% endblock %}
